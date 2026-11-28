@@ -17,7 +17,7 @@ import java.util.zip.ZipFile;
 
 /** Looks up the bundled character card data on the dictionary worker. */
 final class CharacterStudy implements AutoCloseable {
-    private static final String STROKES = "hanzi-strokes-v2.zip";
+    private static final String STROKES = "hanzi-strokes-v3.zip";
     private final Context context;
     private final Map<String, Family> families = new HashMap<>();
     private final Map<String, String> familiarWords = new HashMap<>();
@@ -32,12 +32,8 @@ final class CharacterStudy implements AutoCloseable {
     }
     record Part(String symbol, Family family) {}
     record Mark(float x, float y, float endX, float endY) {}
-    record Stroke(String path, int part, float[] median, Mark step, Mark overview, int arrowEnd) {}
-    record Glyph(float centerX, float centerY, float scale, List<Stroke> strokes, boolean colored) {
-        boolean hasOverview() {
-            return strokes.get(0).overview() != null;
-        }
-    }
+    record Stroke(String path, int part, float[] median, Mark mark, int arrowEnd) {}
+    record Glyph(float centerX, float centerY, float scale, List<Stroke> strokes, boolean colored, boolean dense) {}
     record Card(String familiarWord, List<Part> parts, Glyph glyph) {
         boolean hasColoredStrokes() {
             return glyph != null && glyph.colored();
@@ -130,7 +126,10 @@ final class CharacterStudy implements AutoCloseable {
     }
 
     private Glyph readGlyph(String character, String groups) throws IOException {
-        if (strokes == null) strokes = new ZipFile(BundledAssets.localFile(context, STROKES));
+        if (strokes == null) {
+            strokes = new ZipFile(BundledAssets.localFile(context, STROKES));
+            context.deleteFile("hanzi-strokes-v2.zip");
+        }
         ZipEntry entry = strokes.getEntry(Integer.toHexString(character.codePointAt(0)) + ".path");
         if (entry == null) return null;
         String[] parts = groups == null ? null : groups.split(",");
@@ -143,22 +142,15 @@ final class CharacterStudy implements AutoCloseable {
             while ((line = input.readLine()) != null) {
                 String[] fields = line.split("\\t", -1);
                 int part = parts == null ? -1 : Integer.parseInt(parts[result.size()]);
-                Mark step = mark(fields[2]);
-                Mark overview = fields.length == 5 ? mark(fields[3]) : null;
-                int arrowEnd = fields.length == 5 ? Integer.parseInt(fields[4]) : 0;
-                result.add(new Stroke(fields[0], part, numbers(fields[1]), step, overview, arrowEnd));
+                float[] points = numbers(fields[2]);
+                Mark mark = new Mark(points[0], points[1], points[2], points[3]);
+                result.add(new Stroke(fields[0], part, numbers(fields[1]), mark, Integer.parseInt(fields[3])));
             }
             if (result.isEmpty() || (parts != null && parts.length != result.size())) {
                 throw new IOException("Unexpected number of strokes");
             }
-            return new Glyph(dimensions[0], dimensions[1], dimensions[2], result, parts != null);
+            return new Glyph(dimensions[0], dimensions[1], dimensions[2], result, parts != null, dimensions[3] != 0);
         }
-    }
-
-    private static Mark mark(String value) {
-        if (value.isEmpty()) return null;
-        float[] points = numbers(value);
-        return new Mark(points[0], points[1], points[2], points[3]);
     }
 
     private static float[] numbers(String line) {

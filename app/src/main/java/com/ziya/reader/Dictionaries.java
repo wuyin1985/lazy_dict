@@ -23,7 +23,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 final class Dictionaries implements AutoCloseable {
-    private static final String ASSET = "dictionaries-v3.sqlite3";
+    private static final String ASSET = "dictionaries-v4.sqlite3";
     private static final int MAX_PACK_BYTES = 4 * 1024 * 1024;
 
     record Plugin(String id, String name, String language, boolean builtIn) {}
@@ -97,6 +97,7 @@ final class Dictionaries implements AutoCloseable {
         if (builtIn != null) return builtIn;
         File destination = BundledAssets.localFile(context, ASSET);
         builtIn = SQLiteDatabase.openDatabase(destination.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+        context.deleteFile("dictionaries-v3.sqlite3");
         return builtIn;
     }
 

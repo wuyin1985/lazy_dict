@@ -8,15 +8,15 @@
 
 ## 使用流程
 
-[![使用流程图。拍照或选图，轻点或滑动选字，点手写图标看笔顺，双击打开认字卡。](docs/usage-flow.svg)](docs/usage-flow.svg)
+[![使用流程图。拍照或选图，轻点或滑动选字，点放大镜打开认字卡。选字预览和认字卡都显示完整笔顺。](docs/usage-flow.svg)](docs/usage-flow.svg)
 
 | 首页 | 选字预览 | 认字卡 |
 | :---: | :---: | :---: |
-| <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="230" alt="字芽首页，可拍照、选照片或试用样例照片"></a> | <a href="docs/screenshots/selection.png"><img src="docs/screenshots/selection.png" width="230" alt="点选洋字后，预览显示拼音、笔顺编号、方向箭头和手写图标"></a> | <a href="docs/screenshots/character-card.png"><img src="docs/screenshots/character-card.png" width="230" alt="海字认字卡，展开三点水后显示带拼音的同偏旁例字"></a> |
+| <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="230" alt="字芽首页，可拍照、选照片或试用样例照片"></a> | <a href="docs/screenshots/selection.png"><img src="docs/screenshots/selection.png" width="230" alt="洋字的选字预览，显示拼音、完整笔顺和放大镜"></a> | <a href="docs/screenshots/character-card.png"><img src="docs/screenshots/character-card.png" width="230" alt="洋字认字卡，上方显示分色字形和完整笔顺，下方显示偏旁和释义"></a> |
 
 1. **先拍一页。** 在首页点「拍照」，拍下绘本或课本上的文字。也可以点「选照片」，或点「试用样例照片」直接体验。
-2. **点一个不认识的字。** 轻点或从文字开始滑动，就能看到当前汉字和拼音。有笔画数据的汉字用黑底白字标出笔顺，用白色箭头标出书写方向。点手写图标可放大并逐笔查看，标记较密的字直接从第一笔开始。选中英文单词时，会显示一条中文意思和它的拼音。提示栏会避开手指。按住空白处可拖动照片，也可以用双指缩放。
-3. **查看释义。** 在照片上双击同一个字词，或在笔顺页点「查看释义」。英文和没有笔画数据的汉字可直接点放大镜。汉字认字卡会显示大字和拼音，点「听读音」可以听这个字。收录的常用字会显示一个熟悉的词。点带箭头的偏旁可展开意思相关的同偏旁字，每个例字上方也有拼音。英文释义页可点「听英文」听单词和中文意思。按住释义可以看逐字拼音，松手收起。
+2. **点一个不认识的字。** 轻点或从文字开始滑动，就能看到当前汉字和拼音。有笔画数据的汉字会显示完整笔顺，黑底白字标出顺序，白色箭头标出书写方向。选中英文单词时，会显示一条中文意思和它的拼音。提示栏会避开手指。按住空白处可拖动照片，也可以用双指缩放。
+3. **点放大镜查看释义。** 点提示栏里的放大镜，或在照片上双击同一个字词。汉字认字卡上方显示拼音、分色字形和完整笔顺，下方显示偏旁和释义。点「听读音」可以听这个字，点可展开的偏旁可以看带拼音的同偏旁字。英文释义页可点「听英文」听单词和中文意思。按住释义可以看逐字拼音，松手收起。
 
 字芽识别一张照片里的中英文，中文释义以简体显示。识别和查词都在手机上离线完成。播放读音使用手机已安装的离线语音。
 
@@ -66,7 +66,7 @@ APK 路径为 `app/build/outputs/apk/debug/app-debug.apk`。运行时发音依�
 更新词库时，安装 Python 的 `opencc-python-reimplemented==0.1.7`，用上游的 `ecdict.csv` 和 Kaikki「汉语」JSONL 重新生成内置数据库：
 
 ```powershell
-python tools/build_dictionary.py ecdict.csv kaikki-zh.jsonl app/src/main/assets/dictionaries-v3.sqlite3
+python tools/build_dictionary.py ecdict.csv kaikki-zh.jsonl app/src/main/assets/dictionaries-v4.sqlite3
 ```
 
 更新拼音表时，安装 Python 的 `pypinyin==0.55.0`，然后执行 `python tools/build_pinyin.py app/src/main/assets/pinyin.tsv`。

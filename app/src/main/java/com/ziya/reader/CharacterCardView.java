@@ -20,7 +20,7 @@ final class CharacterCardView extends LinearLayout {
     private final String character;
     private final CharacterStudy.Card study;
     private final List<TextView> partLabels = new ArrayList<>();
-    private ColoredCharacterView glyph;
+    private StrokeOrderView glyph;
     private LinearLayout familyPanel;
     private int expandedPart = -1;
 
@@ -39,13 +39,13 @@ final class CharacterCardView extends LinearLayout {
 
     private void addGlyph(String reading, CharacterIllustrations.Picture picture) {
         View display;
-        if (!study.hasColoredStrokes()) {
+        if (study.glyph() == null) {
             TextView word = ui.text(character, 74,
-                    study.parts().isEmpty() ? Ui.INK : ColoredCharacterView.partColor(0), true);
+                    study.parts().isEmpty() ? Ui.INK : StrokeOrderView.partColor(0), true);
             word.setGravity(Gravity.CENTER);
             display = word;
         } else {
-            glyph = new ColoredCharacterView(getContext(), character, study);
+            glyph = new StrokeOrderView(getContext(), character, study.glyph());
             display = glyph;
         }
         LinearLayout panel = ui.column();
@@ -53,7 +53,7 @@ final class CharacterCardView extends LinearLayout {
         panel.setBackground(ui.surface(0xfff0f3e8, 20, 0));
         LinearLayout letter = ui.column();
         addPinyin(letter, reading);
-        letter.addView(display, new LayoutParams(-1, ui.dp(124)));
+        letter.addView(display, new LayoutParams(-1, ui.dp(glyph == null ? 124 : 174)));
         if (picture == null) {
             panel.addView(letter, new LayoutParams(-1, -2));
         } else {
@@ -68,7 +68,7 @@ final class CharacterCardView extends LinearLayout {
             TextView caption = ui.text(picture.description(), 16, Ui.GREEN, true);
             caption.setGravity(Gravity.CENTER);
             artwork.addView(caption, new LayoutParams(-1, -2));
-            row.addView(artwork, new LayoutParams(0, -2, 1));
+            row.addView(artwork, glyph == null ? new LayoutParams(0, -2, 1) : new LayoutParams(ui.dp(94), -2));
             panel.addView(row, new LayoutParams(-1, -2));
         }
         addView(panel, new LayoutParams(-1, -2));
@@ -97,7 +97,7 @@ final class CharacterCardView extends LinearLayout {
             int end = Math.min(study.parts().size(), start + PARTS_PER_ROW);
             for (int index = start; index < end; index++) {
                 int part = index;
-                TextView label = ui.text("", 16, ColoredCharacterView.partColor(part), true);
+                TextView label = ui.text("", 16, StrokeOrderView.partColor(part), true);
                 label.setGravity(Gravity.CENTER);
                 label.setPadding(ui.dp(5), ui.dp(3), ui.dp(5), ui.dp(3));
                 label.setMinHeight(ui.dp(48));
@@ -123,7 +123,7 @@ final class CharacterCardView extends LinearLayout {
     private void updatePartLabel(int index) {
         CharacterStudy.Part part = study.parts().get(index);
         TextView label = partLabels.get(index);
-        int tint = ColorUtils.blendARGB(Ui.CARD, ColoredCharacterView.partColor(index),
+        int tint = ColorUtils.blendARGB(Ui.CARD, StrokeOrderView.partColor(index),
                 index == expandedPart ? 0.21f : 0.10f);
         if (part.family() == null) {
             label.setText(part.symbol());

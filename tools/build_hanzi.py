@@ -77,7 +77,7 @@ def build(source, output, jobs):
     glyph_count = part_count = 0
     with TemporaryDirectory(dir=output) as staging:
         components_path = Path(staging) / "hanzi-components.tsv"
-        strokes_path = Path(staging) / "hanzi-strokes-v2.zip"
+        strokes_path = Path(staging) / "hanzi-strokes-v3.zip"
         with (
             (source / "dictionary.txt").open(encoding="utf-8") as dictionary,
             (source / "graphics.txt").open(encoding="utf-8") as graphics,

@@ -18,10 +18,7 @@ final class SelectionFooter extends LinearLayout {
     private final TextView note;
     private final int fingerClearance;
     private final int returnClearance;
-    private final View handwriting;
-    private View lookup;
     private View glyph;
-    private Runnable openStrokeOrder;
     private float fingerY = Float.NaN;
 
     SelectionFooter(Context context, Ui ui) {
@@ -42,10 +39,6 @@ final class SelectionFooter extends LinearLayout {
         illustration.setVisibility(GONE);
         wordRow.addView(illustration, new FrameLayout.LayoutParams(
                 ui.dp(48), ui.dp(48), Gravity.START | Gravity.CENTER_VERTICAL));
-        handwriting = endButton(Ui.IconType.HANDWRITING, "查看笔顺和书写方向", () -> {
-            if (openStrokeOrder != null) openStrokeOrder.run();
-        });
-        handwriting.setVisibility(GONE);
         reading = line(ui, 32, Ui.GREEN, false, 2);
         note = line(ui, 32, Ui.MUTED, false, 2);
         addView(reading, new LayoutParams(-1, -2));
@@ -57,14 +50,8 @@ final class SelectionFooter extends LinearLayout {
     }
 
     void addLookupButton(Runnable open) {
-        lookup = endButton(Ui.IconType.SEARCH, "查看释义", open);
-    }
-
-    private View endButton(Ui.IconType icon, String description, Runnable open) {
-        View button = ui.iconButton(icon, description, open);
-        wordRow.addView(button,
+        wordRow.addView(ui.iconButton(Ui.IconType.SEARCH, "查看释义", open),
                 new FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
-        return button;
     }
 
     void followFinger(float y) {
@@ -78,7 +65,7 @@ final class SelectionFooter extends LinearLayout {
     }
 
     void show(String selectedWord, String pronunciation, String annotation, CharacterStudy.Card study,
-              CharacterIllustrations.Picture picture, Runnable openStrokeOrder) {
+              CharacterIllustrations.Picture picture) {
         boolean chinese = PhotoText.isHan(selectedWord.codePointAt(0));
         int readingIndex = chinese ? 0 : 1;
         if (indexOfChild(reading) != readingIndex) {
@@ -87,9 +74,6 @@ final class SelectionFooter extends LinearLayout {
         }
         word.setText(selectedWord);
         boolean hasStrokes = study != null && study.glyph() != null;
-        this.openStrokeOrder = openStrokeOrder;
-        handwriting.setVisibility(hasStrokes ? VISIBLE : GONE);
-        lookup.setVisibility(hasStrokes ? GONE : VISIBLE);
         if (glyph != null) {
             wordRow.removeView(glyph);
             glyph = null;
@@ -106,7 +90,7 @@ final class SelectionFooter extends LinearLayout {
             wordRow.addView(glyph, 0, space);
         }
         word.setTextColor(study != null && !study.parts().isEmpty()
-                ? ColoredCharacterView.partColor(0) : Ui.INK);
+                ? StrokeOrderView.partColor(0) : Ui.INK);
         word.setVisibility(hasStrokes ? GONE : VISIBLE);
         CharacterIllustrations.bind(illustration, picture);
         reading.setText(pronunciation);

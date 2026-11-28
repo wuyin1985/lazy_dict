@@ -10,6 +10,7 @@ from shapely.ops import substring
 SIZE = 300
 BADGE_RADIUS = 11
 GRID = shapely.points([(x, y) for x in range(16, 285, 6) for y in range(16, 285, 6)])
+WIDE_GRID = shapely.points([(x, y) for x in range(20, 281, 26) for y in range(20, 281, 26)])
 
 
 def contours(path):
@@ -33,22 +34,27 @@ def contours(path):
     return outlines
 
 
-def label_candidates(stroke, median, ink, grid):
-    distance = shapely.distance(stroke, grid)
-    nearby = (distance >= BADGE_RADIUS + 5) & (distance <= 49)
-    if not nearby.any():
-        return []
-    leaders = shapely.shortest_line(grid[nearby], stroke)
+def ranked_leaders(stroke, median, ink, grid):
+    leaders = shapely.shortest_line(grid, stroke)
+    distances = shapely.length(leaders)
     coordinates = shapely.get_coordinates(leaders).reshape(-1, 2, 2)
     starts, ends = coordinates[:, 0], coordinates[:, 1]
-    shortened_ends = ends + (starts - ends) * (3 / distance[nearby])[:, None]
+    shortened_ends = ends + (starts - ends) * (3 / distances)[:, None]
     shortened = shapely.linestrings(np.stack((starts, shortened_ends), axis=1))
     visible = ~shapely.intersects(ink, shortened)
     early = median.interpolate(0.2, normalized=True)
     late = median.interpolate(0.9, normalized=True)
     endpoints = shapely.points(ends)
     proximity = np.minimum(shapely.distance(early, endpoints), shapely.distance(late, endpoints) + 8)
-    scores = distance[nearby] + 0.6 * proximity
+    return leaders, distances + 0.6 * proximity, visible
+
+
+def label_candidates(stroke, median, ink, grid):
+    distance = shapely.distance(stroke, grid)
+    nearby = (distance >= BADGE_RADIUS + 5) & (distance <= 49)
+    if not nearby.any():
+        return []
+    leaders, scores, visible = ranked_leaders(stroke, median, ink, grid[nearby])
     return [leaders[i] for i in np.argsort(scores, kind="stable") if visible[i]]
 
 
@@ -71,18 +77,48 @@ def overview_labels(candidates):
     return [placed[i][1] for i in range(len(candidates))]
 
 
-def overview_arrows(medians):
-    placed, fractions = {}, {}
+def wide_labels(strokes, medians, ink):
+    # The outer ring alone fits 40 badges and stays clear of the 208-unit glyph.
+    slots = WIDE_GRID[shapely.distance(ink, WIDE_GRID) >= BADGE_RADIUS + 5]
+    if len(slots) < len(strokes):
+        raise ValueError("Not enough room for separate stroke badges")
+    options = [ranked_leaders(stroke, median, ink, slots) for stroke, median in zip(strokes, medians)]
+    placed = {}
+    used = np.zeros(len(slots), dtype=bool)
+    order = sorted(range(len(strokes)), key=lambda i: np.count_nonzero(options[i][2]))
+    for index in order:
+        leaders, scores, visible = options[index]
+        scores = scores + 24 * ~visible
+        for other_slot, other_leader in placed.values():
+            scores += 10 * shapely.crosses(leaders, other_leader)
+            scores += 18 * (shapely.distance(leaders, slots[other_slot]) < BADGE_RADIUS + 2)
+            scores += 18 * (shapely.distance(slots, other_leader) < BADGE_RADIUS + 2)
+        slot = int(np.argmin(np.where(used, np.inf, scores)))
+        used[slot] = True
+        placed[index] = slot, leaders[slot]
+    return [placed[i][1] for i in range(len(strokes))]
+
+
+def overview_arrows(medians, *, dense=False):
+    placed, fractions = [], {}
     for index in sorted(range(len(medians)), key=lambda i: medians[i].length):
         median = medians[index]
-        for fraction in (82, 65, 94, 46):
+        options = (82, 65, 94, 46, 30, 55, 73) if dense else (82, 65, 94, 46)
+        best = None
+        best_clearance = -1
+        for fraction in options:
             end = median.length * fraction / 100
-            track = substring(median, max(end - 0.53 * median.length, end - 32), end)
-            if all(track.distance(other) >= 6 for other in placed.values()):
-                placed[index], fractions[index] = track, fraction
+            limit = 23 if dense else 32
+            track = substring(median, max(end - 0.53 * median.length, end - limit), end)
+            clearance = min((track.distance(other) for other in placed), default=6)
+            if clearance > best_clearance:
+                best, best_clearance = (track, fraction), clearance
+            if clearance >= 6:
                 break
-        else:
+        if not dense and best_clearance < 6:
             return []
+        track, fractions[index] = best
+        placed.append(track)
     return [fractions[i] for i in range(len(medians))]
 
 
@@ -111,13 +147,13 @@ def glyph_data(paths, medians):
     candidates = [label_candidates(stroke, track, ink, clear) for stroke, track in zip(strokes, tracks)]
     labels = overview_labels(candidates)
     arrows = overview_arrows(tracks) if labels else []
-    lines = [f"{center[0]} {center[1]} {scale:.8f}"]
-    for index, (path, stroke, track, options) in enumerate(zip(paths, strokes, tracks, candidates)):
-        # Muted strokes can sit behind the badge when showing an enclosed stroke on its own.
-        step_options = options or label_candidates(stroke, track, stroke, GRID)
-        step = coordinates_text(step_options[0].coords) if step_options else ""
-        fields = [path, coordinates_text(track.coords), step]
-        if arrows:
-            fields += [coordinates_text(labels[index].coords), str(arrows[index])]
+    dense = not arrows
+    if dense:
+        labels = wide_labels(strokes, tracks, ink)
+        arrows = overview_arrows(tracks, dense=True)
+    lines = [f"{center[0]} {center[1]} {scale:.8f} {int(dense)}"]
+    for index, (path, track) in enumerate(zip(paths, tracks)):
+        fields = [path, coordinates_text(track.coords),
+                  coordinates_text(labels[index].coords), str(arrows[index])]
         lines.append("\t".join(fields))
     return "\n".join(lines) + "\n"
