@@ -8,6 +8,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.util.List;
 
@@ -19,6 +20,8 @@ final class ReadingView extends View {
         void selected(String text);
     }
 
+    private record Tap(PhotoText.Token token, float x, float y, long time) {}
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF image = new RectF();
     private final RectF selection = new RectF();
@@ -28,11 +31,15 @@ final class ReadingView extends View {
     private final float[] point = new float[2];
     private final Listener listener;
     private final float density;
+    private final int touchSlop;
+    private final int doubleTapSlop;
     private PhotoText photo;
     private float zoom = 1;
     private float panX;
     private float panY;
     private PhotoText.Token current;
+    private Tap pressedTap;
+    private Tap previousTap;
     private boolean transforming;
     private float previousDistance;
     private float previousCenterX;
@@ -42,6 +49,9 @@ final class ReadingView extends View {
         super(context);
         this.listener = listener;
         density = getResources().getDisplayMetrics().density;
+        ViewConfiguration configuration = ViewConfiguration.get(context);
+        touchSlop = configuration.getScaledTouchSlop();
+        doubleTapSlop = configuration.getScaledDoubleTapSlop();
         setContentDescription("照片文字区域");
         setFocusable(true);
     }
@@ -51,6 +61,7 @@ final class ReadingView extends View {
         zoom = 1;
         panX = 0;
         panY = 0;
+        cancelTaps();
         clearSelection();
         layoutImage();
     }
@@ -152,6 +163,7 @@ final class ReadingView extends View {
     private void select(PhotoText.Token token) {
         if (current == token) return;
         current = token;
+        setClickable(token != null);
         listener.preview(token == null ? "" : token.text());
         invalidate();
     }
@@ -164,11 +176,15 @@ final class ReadingView extends View {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 transforming = false;
                 trackFinger(event.getX(), event.getY());
+                pressedTap = current == null ? null
+                        : new Tap(current, event.getX(), event.getY(), event.getEventTime());
+                if (pressedTap == null) previousTap = null;
             }
             case MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.getPointerCount() == 2) {
                     transforming = true;
                     previousDistance = 0;
+                    cancelTaps();
                     clearSelection();
                     transform(event);
                 }
@@ -178,26 +194,55 @@ final class ReadingView extends View {
                     transform(event);
                 } else if (!transforming) {
                     trackFinger(event.getX(), event.getY());
+                    if (!continuesTap(event)) cancelTaps();
                 }
             }
             case MotionEvent.ACTION_POINTER_UP -> previousDistance = 0;
             case MotionEvent.ACTION_UP -> {
                 if (!transforming) {
                     trackFinger(event.getX(), event.getY());
-                    if (current != null) {
-                        performClick();
-                        listener.selected(current.text());
-                    }
+                    finishTap(event);
                 }
                 listener.fingerReleased();
             }
             case MotionEvent.ACTION_CANCEL -> {
+                cancelTaps();
                 clearSelection();
                 listener.fingerReleased();
             }
             default -> { }
         }
         return true;
+    }
+
+    private boolean continuesTap(MotionEvent event) {
+        if (pressedTap == null || pressedTap.token() != current) return false;
+        for (int i = 0; i < event.getHistorySize(); i++) {
+            if (Math.hypot(event.getHistoricalX(i) - pressedTap.x(),
+                    event.getHistoricalY(i) - pressedTap.y()) > touchSlop) return false;
+        }
+        return Math.hypot(event.getX() - pressedTap.x(), event.getY() - pressedTap.y()) <= touchSlop;
+    }
+
+    private void finishTap(MotionEvent event) {
+        if (!continuesTap(event) || event.getEventTime() - pressedTap.time() >= ViewConfiguration.getLongPressTimeout()) {
+            cancelTaps();
+            return;
+        }
+        Tap tap = pressedTap;
+        pressedTap = null;
+        if (previousTap != null && previousTap.token() == tap.token()
+                && tap.time() - previousTap.time() <= ViewConfiguration.getDoubleTapTimeout()
+                && Math.hypot(tap.x() - previousTap.x(), tap.y() - previousTap.y()) <= doubleTapSlop) {
+            performClick();
+        } else {
+            previousTap = new Tap(tap.token(), tap.x(), tap.y(), event.getEventTime());
+        }
+    }
+
+    private void cancelTaps() {
+        pressedTap = null;
+        previousTap = null;
     }
 
     private void transform(MotionEvent event) {
@@ -222,6 +267,10 @@ final class ReadingView extends View {
 
     @Override
     public boolean performClick() {
-        return super.performClick();
+        super.performClick();
+        if (current == null) return false;
+        cancelTaps();
+        listener.selected(current.text());
+        return true;
     }
 }

@@ -404,7 +404,7 @@ public final class MainActivity extends ComponentActivity {
         samplePhoto = sample;
         LinearLayout page = page(Page.PHOTO);
         add(page, header("点字查词", this::showHome), 0);
-        add(page, ui.text("轻点或滑到要查的字或单词，松手看释义", 15, MUTED, false), 10);
+        add(page, ui.text("轻点或滑动选字词，双击看释义", 15, MUTED, false), 10);
         FrameLayout viewport = new FrameLayout(this);
         viewport.setBackground(ui.surface(0xffebece3, 21, 0));
         LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(-1, 0, 1);
