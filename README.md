@@ -6,7 +6,17 @@
 
 支持 Android 9 及以上版本。在安卓手机上下载并打开 `ziya.apk`，按系统提示安装。
 
-## 怎么用
+## 使用流程
+
+```mermaid
+flowchart LR
+    photo["拍照、选照片或试用样例"] --> select["轻点或滑动选字"]
+    select --> card["点放大镜或双击字词，打开释义"]
+```
+
+| 首页 | 选字预览 | 认字卡 |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="230" alt="字芽首页，可拍照、选照片或试用样例照片"></a> | <a href="docs/screenshots/selection.png"><img src="docs/screenshots/selection.png" width="230" alt="点选海字后，预览显示拼音、分色字形和放大镜"></a> | <a href="docs/screenshots/character-card.png"><img src="docs/screenshots/character-card.png" width="230" alt="海字认字卡，展开三点水后显示带拼音的同偏旁例字"></a> |
 
 1. **先拍一页。** 在首页点「拍照」，拍下绘本或课本上的文字。也可以点「选照片」，或点「试用样例照片」直接体验。
 2. **点一个不认识的字。** 轻点或用手指滑过照片，就能看到当前汉字和它上方的拼音。有字形数据的汉字会按部件着色。选中英文单词时，会显示一条中文意思和它的拼音。提示栏会避开手指，字太小可以用双指放大照片。
