@@ -488,7 +488,10 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void showMeaning(String selected, Dictionaries.Result result) {
-        if (meaningDialog != null) meaningDialog.dismiss();
+        if (meaningDialog != null) {
+            if (speech != null) speech.stop();
+            meaningDialog.dismiss();
+        }
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         meaningDialog = dialog;
@@ -512,14 +515,15 @@ public final class MainActivity extends ComponentActivity {
         if (result.language().equals("en")) title.setTypeface(Typeface.create("serif", Typeface.BOLD));
         add(contents, title, 3);
         Dictionaries.Meaning meaning = result.meaning();
+        String pronunciationDefinition = meaning != null && result.language().equals("en")
+                ? simplified.display(meaning.definition()) : "";
         if (meaning != null && !meaning.reading().trim().isEmpty()) {
             String reading = meaning.reading();
             if (result.language().equals("en")) reading = "/" + reading + "/";
             add(contents, ui.text(simplified.display(reading), 18, GREEN, false), 4);
         }
         add(contents, ui.action("听读音", SPEAKER, true, () -> {
-            String error = speech.play(word, result.language(),
-                    () -> notifyUser("暂时无法播放，请检查系统的离线语音设置。"));
+            String error = speech.play(word, result.language(), pronunciationDefinition, this::notifyUser);
             if (!error.isEmpty()) notifyUser(error);
         }), 14);
         if (speech == null) speech = new OfflineSpeech(this);
@@ -558,8 +562,10 @@ public final class MainActivity extends ComponentActivity {
 
         dialog.setContentView(card);
         dialog.setOnDismissListener(ignored -> {
-            if (speech != null) speech.stop();
-            if (meaningDialog == dialog) meaningDialog = null;
+            if (meaningDialog == dialog) {
+                if (speech != null) speech.stop();
+                meaningDialog = null;
+            }
         });
         dialog.show();
         Window window = dialog.getWindow();
@@ -633,6 +639,12 @@ public final class MainActivity extends ComponentActivity {
         } catch (ActivityNotFoundException error) {
             notifyUser("来源为中文维基词典，采用 CC BY-SA 4.0。");
         }
+    }
+
+    @Override
+    protected void onStop() {
+        if (speech != null) speech.stop();
+        super.onStop();
     }
 
     @Override
