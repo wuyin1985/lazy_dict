@@ -15,8 +15,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
-import android.text.TextUtils;
 import android.util.Log;
+import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -49,6 +49,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static com.ziya.reader.Ui.CARD;
 import static com.ziya.reader.Ui.GREEN;
@@ -72,6 +73,7 @@ public final class MainActivity extends ComponentActivity {
     private Ui ui;
     private SimplifiedChinese simplified;
     private Dictionaries dictionaries;
+    private EntryText entryText;
     private OfflineSpeech speech;
     private OfflineSpeech mandarinSpeech;
     private String mandarinEngine;
@@ -95,6 +97,8 @@ public final class MainActivity extends ComponentActivity {
         ui = new Ui(this);
         simplified = new SimplifiedChinese(getAssets());
         dictionaries = new Dictionaries(this, simplified);
+        entryText = new EntryText(dictionaries, simplified);
+        worker.execute(() -> entryText.prepare(getAssets()));
         mandarinEngine = getPreferences(MODE_PRIVATE).getString(MANDARIN_ENGINE, "");
         recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
         getOnBackPressedDispatcher().addCallback(this, backToHome);
@@ -407,13 +411,9 @@ public final class MainActivity extends ComponentActivity {
         page.addView(viewport, area);
         ProgressBar loading = new ProgressBar(this);
         viewport.addView(loading, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
-        TextView status = ui.text("正在识别照片上的字……", 15, GREEN, true);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        status.setGravity(Gravity.CENTER_VERTICAL);
-        status.setMinHeight(ui.dp(48));
-        status.setMaxLines(1);
-        status.setEllipsize(TextUtils.TruncateAt.END);
-        add(page, status, 3);
+        SelectionFooter footer = new SelectionFooter(this, ui);
+        footer.showStatus("正在识别照片上的字……");
+        add(page, footer, 9);
 
         worker.execute(() -> {
             Bitmap bitmap;
@@ -438,7 +438,7 @@ public final class MainActivity extends ComponentActivity {
                 }
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Could not read a photo", error);
-                runOnUiThread(() -> photoError(id, viewport, status, "照片打不开。请返回后重拍或选一张照片。"));
+                runOnUiThread(() -> photoError(id, viewport, footer, "照片打不开。请返回后重拍或选一张照片。"));
                 return;
             } finally {
                 if (deleteSource) sourceFile.delete();
@@ -452,11 +452,11 @@ public final class MainActivity extends ComponentActivity {
                 cachedPhoto = savedPhoto;
                 recognizer.process(InputImage.fromBitmap(bitmap, 0))
                         .addOnSuccessListener(raw -> {
-                            if (isCurrent(id)) showText(viewport, status, PhotoText.from(bitmap, raw));
+                            if (isCurrent(id)) showText(viewport, footer, PhotoText.from(bitmap, raw));
                         })
                         .addOnFailureListener(error -> {
                             Log.w(TAG, "OCR failed", error);
-                            photoError(id, viewport, status, "识别失败。请返回后重拍或选一张清晰的照片。");
+                            photoError(id, viewport, footer, "识别失败。请返回后重拍或选一张清晰的照片。");
                         });
             });
         });
@@ -473,25 +473,52 @@ public final class MainActivity extends ComponentActivity {
         return null;
     }
 
-    private void photoError(long id, FrameLayout viewport, TextView status, String message) {
+    private void photoError(long id, FrameLayout viewport, SelectionFooter footer, String message) {
         if (!isCurrent(id)) return;
         viewport.removeAllViews();
         TextView label = ui.text(message, 17, MUTED, true);
         label.setPadding(ui.dp(18), 0, ui.dp(18), 0);
         label.setGravity(Gravity.CENTER);
         viewport.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        status.setText("照片未读入");
+        footer.showStatus("照片未读入");
     }
 
-    private void showText(FrameLayout viewport, TextView status, PhotoText photo) {
+    private void showText(FrameLayout viewport, SelectionFooter footer, PhotoText photo) {
         viewport.removeAllViews();
         String hint = photo.lines().isEmpty()
                 ? "没找到文字。可以重拍一张更清晰的照片。" : "可以用双指放大照片";
-        status.setText(hint);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+        footer.showStatus(hint);
         ReadingView image = new ReadingView(this, new ReadingView.Listener() {
+            private final LruCache<String, EntryText.Preview> cached = new LruCache<>(128);
+            private Future<?> pending;
+            private String highlighted = "";
+
             @Override public void preview(String text) {
-                status.setText(text.isEmpty() ? hint : "已选中  " + simplified.display(text));
+                highlighted = text;
+                if (pending != null) pending.cancel(false);
+                if (text.isEmpty()) {
+                    footer.showStatus(hint);
+                    return;
+                }
+                String display = simplified.display(text);
+                EntryText.Preview preview = cached.get(text);
+                if (preview != null) {
+                    footer.show(display, preview.reading(), preview.note());
+                    return;
+                }
+                footer.show(display, "", "");
+                pending = worker.submit(() -> {
+                    try {
+                        EntryText.Preview result = entryText.preview(text);
+                        runOnUiThread(() -> {
+                            if (isDestroyed() || !footer.isAttachedToWindow()) return;
+                            cached.put(text, result);
+                            if (highlighted.equals(text)) footer.show(display, result.reading(), result.note());
+                        });
+                    } catch (IOException | RuntimeException error) {
+                        Log.w(TAG, "Could not load selection preview", error);
+                    }
+                });
             }
 
             @Override public void selected(String text) {
@@ -506,9 +533,9 @@ public final class MainActivity extends ComponentActivity {
         int id = ++request;
         worker.execute(() -> {
             try {
-                Dictionaries.Result result = dictionaries.lookup(text);
+                EntryText.Details details = entryText.details(text);
                 runOnUiThread(() -> {
-                    if (isCurrent(id)) showMeaning(text, result);
+                    if (isCurrent(id)) showMeaning(details);
                 });
             } catch (IOException | RuntimeException error) {
                 Log.e(TAG, "Cannot look up " + text, error);
@@ -519,7 +546,8 @@ public final class MainActivity extends ComponentActivity {
         });
     }
 
-    private void showMeaning(String selected, Dictionaries.Result result) {
+    private void showMeaning(EntryText.Details details) {
+        Dictionaries.Result result = details.result();
         if (meaningDialog != null) {
             stopSpeech();
             meaningDialog.dismiss();
@@ -542,30 +570,37 @@ public final class MainActivity extends ComponentActivity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout contents = ui.column();
         scroll.addView(contents);
-        String word = simplified.display(selected);
+        String word = details.word();
         TextView title = ui.text(word, 34, INK, true);
         if (result.language().equals("en")) title.setTypeface(Typeface.create("serif", Typeface.BOLD));
         add(contents, title, 3);
         Dictionaries.Meaning meaning = result.meaning();
         boolean english = result.language().equals("en");
-        if (meaning != null && !meaning.reading().trim().isEmpty()) {
-            String reading = meaning.reading();
+        if (!details.reading().isEmpty()) {
+            String reading = details.reading();
             if (english) reading = "/" + reading + "/";
-            add(contents, ui.text(simplified.display(reading), 18, GREEN, false), 4);
+            add(contents, ui.text(reading, 18, GREEN, false), 4);
         }
         add(contents, ui.action(english ? "听英文" : "听读音", SPEAKER, true,
                 () -> playSpeech(word, result.language())), 14);
         if (speech == null) speech = OfflineSpeech.systemReader(this, mandarinEngine);
 
         add(contents, ui.text("释义", 14, GREEN, true), 20);
-        String definition = meaning != null ? meaning.definition() : result.enabled()
-                ? "本地词库没有收录这一项。"
-                : "这个语言的词库已关闭。可以在首页的「词典插件」中开启。";
-        String displayDefinition = simplified.display(definition);
-        if (english && meaning != null) {
-            addEnglishDefinitions(contents, displayDefinition);
+        if (meaning == null) {
+            String message = result.enabled() ? "本地词库没有收录这一项。"
+                    : "这个语言的词库已关闭。可以在首页的「词典插件」中开启。";
+            add(contents, definitionText(message), 6);
         } else {
-            add(contents, definitionText(displayDefinition), 6);
+            for (EntryText.Sense sense : details.senses()) {
+                LinearLayout definition = ui.column();
+                if (!sense.pinyin().isEmpty()) {
+                    TextView pinyin = ui.text(sense.pinyin(), 15, GREEN, false);
+                    pinyin.setLineSpacing(ui.dp(2), 1);
+                    add(definition, pinyin, 0);
+                }
+                add(definition, definitionText(sense.text()), sense.pinyin().isEmpty() ? 0 : 2);
+                add(contents, definition, 10);
+            }
         }
         if (meaning != null && !meaning.example().isEmpty()) {
             add(contents, ui.text("例句", 14, GREEN, true), 15);
@@ -606,26 +641,6 @@ public final class MainActivity extends ComponentActivity {
             window.setDimAmount(0.28f);
             window.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             window.setLayout(width, -2);
-        }
-    }
-
-    private void addEnglishDefinitions(LinearLayout contents, String definition) {
-        for (String segment : definition.split("[\\r\\n;；]+")) {
-            String sense = segment.trim();
-            if (sense.isEmpty()) continue;
-            LinearLayout row = ui.row();
-            row.addView(definitionText(sense), new LinearLayout.LayoutParams(0, -2, 1));
-            String spoken = sense.replaceFirst(
-                    "^(?:[a-zA-Z]{1,8}\\.\\s*|\\[[^\\]]+\\]\\s*|\\d+[.)、]\\s*)+", "").trim();
-            if (spoken.codePoints().anyMatch(PhotoText::isHan)) {
-                View button = ui.iconButton(SPEAKER, "播放「" + spoken + "」的中文释义",
-                        () -> playSpeech(spoken, "zh"));
-                LinearLayout.LayoutParams buttonLayout =
-                        new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48));
-                buttonLayout.leftMargin = ui.dp(12);
-                row.addView(button, buttonLayout);
-            }
-            add(contents, row, 6);
         }
     }
 

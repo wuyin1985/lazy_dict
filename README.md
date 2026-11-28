@@ -3,8 +3,8 @@
 字芽是一个给孩子用的 Android 拍照字典。适用于 Android 9 及以上版本。
 
 1. 点「拍照」打开相机，或点「选照片」从相册导入。首页也提供一张样例照片。
-2. 轻点照片里的字，或按住滑动。选框随手指移动，每次框住一个汉字或一个英文单词。可以用双指放大照片。
-3. 松手查看释义、拼音或音标。英文词条的「听英文」读单词本身，每条中文释义右侧的扬声器可单独朗读该条释义。
+2. 轻点照片里的字，或按住滑动。选框随手指移动，照片下方实时显示汉字和拼音，或英文单词、中文简注及简注的拼音。可以用双指放大照片。
+3. 松手查看词条。每条中文释义的上方显示拼音。英文词条的「听英文」读单词，汉字词条的「听读音」读汉字。
 
 OCR 模型和内置词库都随应用安装。识别和查词在本机完成，应用没有网络权限。释义页显示简体中文，原始照片保留原样。
 
@@ -47,9 +47,12 @@ APK 路径为 `app/build/outputs/apk/debug/app-debug.apk`。运行时发音依�
 - 中文释义主要来自中文维基词典贡献者。应用使用 Kaikki 的 2026-11-01 数据快照，提取单字、普通话拼音和释义，再整理并转为简体。改编的词库数据按 CC BY-SA 4.0 授权。释义页可打开原词条查看编辑记录。标为「字芽基础释义」的词条为本项目编写。 [中文维基词典](https://zh.wiktionary.org/) · [Kaikki 中文词库](https://kaikki.org/zhwiktionary/%E6%BC%A2%E8%AA%9E/index.html) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 - 英文词库来自 ECDICT，采用 MIT 授权。 [ECDICT 快照](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a)
 - 简繁字形映射来自 OpenCC，采用 Apache 2.0 授权。 [OpenCC](https://github.com/BYVoid/OpenCC)
+- 拼音表来自 pypinyin 0.55.0 的字和词组数据，采用 MIT 授权。 [pypinyin](https://github.com/mozillazg/python-pinyin/tree/v0.55.0)
 
 更新词库时，安装 Python 的 `opencc-python-reimplemented==0.1.7`，用上游的 `ecdict.csv` 和 Kaikki「汉语」JSONL 重新生成内置数据库：
 
 ```powershell
 python tools/build_dictionary.py ecdict.csv kaikki-zh.jsonl app/src/main/assets/dictionaries-v3.sqlite3
 ```
+
+更新拼音表时，安装 Python 的 `pypinyin==0.55.0`，然后执行 `python tools/build_pinyin.py app/src/main/assets/pinyin.tsv`。

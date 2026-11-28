@@ -25,6 +25,7 @@ import java.util.UUID;
 
 final class Dictionaries implements AutoCloseable {
     private static final String ASSET = "dictionaries-v3.sqlite3";
+    private static final Object ASSET_INSTALL_LOCK = new Object();
     private static final int MAX_PACK_BYTES = 4 * 1024 * 1024;
 
     record Plugin(String id, String name, String language, boolean builtIn) {}
@@ -90,26 +91,34 @@ final class Dictionaries implements AutoCloseable {
         return new Result(language, null, active);
     }
 
+    void warmUp() throws IOException {
+        if (enabled(CHINESE) || enabled(ENGLISH)) builtInDatabase();
+    }
+
     private SQLiteDatabase builtInDatabase() throws IOException {
         if (builtIn != null) return builtIn;
         File destination = new File(context.getFilesDir(), ASSET);
-        if (!destination.exists()) {
-            File pending = new File(context.getFilesDir(), ASSET + ".part");
-            try {
-                try (InputStream input = context.getAssets().open(ASSET);
-                     FileOutputStream output = new FileOutputStream(pending)) {
-                    byte[] buffer = new byte[65536];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                    output.getFD().sync();
-                }
-                if (!pending.renameTo(destination)) throw new IOException("Cannot install dictionaries");
-            } finally {
-                pending.delete();
-            }
+        synchronized (ASSET_INSTALL_LOCK) {
+            if (!destination.exists()) installBuiltIn(destination);
         }
         builtIn = SQLiteDatabase.openDatabase(destination.getPath(), null, SQLiteDatabase.OPEN_READONLY);
         return builtIn;
+    }
+
+    private void installBuiltIn(File destination) throws IOException {
+        File pending = new File(context.getFilesDir(), ASSET + ".part");
+        try {
+            try (InputStream input = context.getAssets().open(ASSET);
+                 FileOutputStream output = new FileOutputStream(pending)) {
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                output.getFD().sync();
+            }
+            if (!pending.renameTo(destination)) throw new IOException("Cannot install dictionaries");
+        } finally {
+            pending.delete();
+        }
     }
 
     Plugin importPack(InputStream input) throws IOException, JSONException {
