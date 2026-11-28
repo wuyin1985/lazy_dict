@@ -65,6 +65,7 @@ public final class MainActivity extends ComponentActivity {
     private static final int PACK_REQUEST = 3;
     private static final String SAMPLE = "reading-sample.jpg";
     private static final String TAG = "Ziya";
+    private static final String MANDARIN_ENGINE = "mandarin_engine";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private FrameLayout root;
@@ -72,6 +73,8 @@ public final class MainActivity extends ComponentActivity {
     private SimplifiedChinese simplified;
     private Dictionaries dictionaries;
     private OfflineSpeech speech;
+    private OfflineSpeech mandarinSpeech;
+    private String mandarinEngine;
     private TextRecognizer recognizer;
     private File pendingCapture;
     private File cachedPhoto;
@@ -92,6 +95,7 @@ public final class MainActivity extends ComponentActivity {
         ui = new Ui(this);
         simplified = new SimplifiedChinese(getAssets());
         dictionaries = new Dictionaries(this, simplified);
+        mandarinEngine = getPreferences(MODE_PRIVATE).getString(MANDARIN_ENGINE, "");
         recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
         getOnBackPressedDispatcher().addCallback(this, backToHome);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -211,6 +215,7 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout list = ui.column();
         add(page, list, 9);
         add(page, ui.action("导入本地词库", ADD, false, this::pickPack), 16);
+        add(page, ui.action("普通话语音", SPEAKER, false, this::chooseMandarinEngine), 9);
         add(page, ui.text("词库来源", 15, INK, true), 26);
         add(page, ui.text("中文维基词典贡献者 · CC BY-SA 4.0\n经 Kaikki 提取并转为简体\nhttps://zh.wiktionary.org/",
                 13, MUTED, false), 9);
@@ -226,6 +231,33 @@ public final class MainActivity extends ComponentActivity {
                 runOnUiThread(() -> notifyUser("词库列表加载失败。请返回后重新打开。"));
             }
         });
+    }
+
+    private void chooseMandarinEngine() {
+        List<OfflineSpeech.EngineOption> engines = OfflineSpeech.installedEngines(this);
+        String[] labels = new String[engines.size() + 1];
+        labels[0] = "跟随系统";
+        int selected = 0;
+        for (int i = 0; i < engines.size(); i++) {
+            OfflineSpeech.EngineOption engine = engines.get(i);
+            labels[i + 1] = simplified.display(engine.label());
+            if (engine.packageName().equals(mandarinEngine)) selected = i + 1;
+        }
+        new AlertDialog.Builder(this).setTitle("普通话语音")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    String engine = which == 0 ? "" : engines.get(which - 1).packageName();
+                    if (!mandarinEngine.equals(engine)) {
+                        if (mandarinSpeech != null) mandarinSpeech.close();
+                        if (speech != null) speech.close();
+                        mandarinSpeech = null;
+                        speech = null;
+                        mandarinEngine = engine;
+                        getPreferences(MODE_PRIVATE).edit().putString(MANDARIN_ENGINE, engine).apply();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void showPluginRows(LinearLayout list, List<Dictionaries.Plugin> plugins) {
@@ -489,7 +521,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void showMeaning(String selected, Dictionaries.Result result) {
         if (meaningDialog != null) {
-            if (speech != null) speech.stop();
+            stopSpeech();
             meaningDialog.dismiss();
         }
         Dialog dialog = new Dialog(this);
@@ -515,26 +547,26 @@ public final class MainActivity extends ComponentActivity {
         if (result.language().equals("en")) title.setTypeface(Typeface.create("serif", Typeface.BOLD));
         add(contents, title, 3);
         Dictionaries.Meaning meaning = result.meaning();
-        String pronunciationDefinition = meaning != null && result.language().equals("en")
-                ? simplified.display(meaning.definition()) : "";
+        boolean english = result.language().equals("en");
         if (meaning != null && !meaning.reading().trim().isEmpty()) {
             String reading = meaning.reading();
-            if (result.language().equals("en")) reading = "/" + reading + "/";
+            if (english) reading = "/" + reading + "/";
             add(contents, ui.text(simplified.display(reading), 18, GREEN, false), 4);
         }
-        add(contents, ui.action("听读音", SPEAKER, true, () -> {
-            String error = speech.play(word, result.language(), pronunciationDefinition, this::notifyUser);
-            if (!error.isEmpty()) notifyUser(error);
-        }), 14);
-        if (speech == null) speech = new OfflineSpeech(this);
+        add(contents, ui.action(english ? "听英文" : "听读音", SPEAKER, true,
+                () -> playSpeech(word, result.language())), 14);
+        if (speech == null) speech = OfflineSpeech.systemReader(this, mandarinEngine);
 
         add(contents, ui.text("释义", 14, GREEN, true), 20);
         String definition = meaning != null ? meaning.definition() : result.enabled()
                 ? "本地词库没有收录这一项。"
                 : "这个语言的词库已关闭。可以在首页的「词典插件」中开启。";
-        TextView body = ui.text(simplified.display(definition), 18, INK, false);
-        body.setLineSpacing(ui.dp(4), 1);
-        add(contents, body, 6);
+        String displayDefinition = simplified.display(definition);
+        if (english && meaning != null) {
+            addEnglishDefinitions(contents, displayDefinition);
+        } else {
+            add(contents, definitionText(displayDefinition), 6);
+        }
         if (meaning != null && !meaning.example().isEmpty()) {
             add(contents, ui.text("例句", 14, GREEN, true), 15);
             add(contents, ui.text(simplified.display(meaning.example()), 16, INK, false), 5);
@@ -563,7 +595,7 @@ public final class MainActivity extends ComponentActivity {
         dialog.setContentView(card);
         dialog.setOnDismissListener(ignored -> {
             if (meaningDialog == dialog) {
-                if (speech != null) speech.stop();
+                stopSpeech();
                 meaningDialog = null;
             }
         });
@@ -575,6 +607,52 @@ public final class MainActivity extends ComponentActivity {
             window.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             window.setLayout(width, -2);
         }
+    }
+
+    private void addEnglishDefinitions(LinearLayout contents, String definition) {
+        for (String segment : definition.split("[\\r\\n;；]+")) {
+            String sense = segment.trim();
+            if (sense.isEmpty()) continue;
+            LinearLayout row = ui.row();
+            row.addView(definitionText(sense), new LinearLayout.LayoutParams(0, -2, 1));
+            String spoken = sense.replaceFirst(
+                    "^(?:[a-zA-Z]{1,8}\\.\\s*|\\[[^\\]]+\\]\\s*|\\d+[.)、]\\s*)+", "").trim();
+            if (spoken.codePoints().anyMatch(PhotoText::isHan)) {
+                View button = ui.iconButton(SPEAKER, "播放「" + spoken + "」的中文释义",
+                        () -> playSpeech(spoken, "zh"));
+                LinearLayout.LayoutParams buttonLayout =
+                        new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48));
+                buttonLayout.leftMargin = ui.dp(12);
+                row.addView(button, buttonLayout);
+            }
+            add(contents, row, 6);
+        }
+    }
+
+    private TextView definitionText(String text) {
+        TextView definition = ui.text(text, 18, INK, false);
+        definition.setLineSpacing(ui.dp(4), 1);
+        return definition;
+    }
+
+    private void playSpeech(String text, String language) {
+        OfflineSpeech player;
+        if (language.equals("zh") && !mandarinEngine.isEmpty()) {
+            if (speech != null) speech.stop();
+            if (mandarinSpeech == null) mandarinSpeech = new OfflineSpeech(this, mandarinEngine);
+            player = mandarinSpeech;
+        } else {
+            if (mandarinSpeech != null) mandarinSpeech.stop();
+            if (speech == null) speech = OfflineSpeech.systemReader(this, mandarinEngine);
+            player = speech;
+        }
+        String error = player.play(text, language, this::notifyUser);
+        if (!error.isEmpty()) notifyUser(error);
+    }
+
+    private void stopSpeech() {
+        if (speech != null) speech.stop();
+        if (mandarinSpeech != null) mandarinSpeech.stop();
     }
 
     private boolean isCurrent(long id) {
@@ -643,7 +721,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override
     protected void onStop() {
-        if (speech != null) speech.stop();
+        stopSpeech();
         super.onStop();
     }
 
@@ -651,6 +729,7 @@ public final class MainActivity extends ComponentActivity {
     protected void onDestroy() {
         if (meaningDialog != null) meaningDialog.dismiss();
         if (speech != null) speech.close();
+        if (mandarinSpeech != null) mandarinSpeech.close();
         recognizer.close();
         worker.execute(dictionaries::close);
         worker.shutdown();

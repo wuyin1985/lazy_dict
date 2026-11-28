@@ -20,11 +20,11 @@ import java.util.function.Consumer;
 final class OfflineSpeech implements AutoCloseable {
     private static final String PLAYBACK_ERROR = "暂时无法播放，请检查系统的离线语音设置。";
 
-    private record Utterance(String text, String language) {}
+    record EngineOption(String packageName, String label) {}
 
     private final Handler mainThread = new Handler(Looper.getMainLooper());
     private final TextToSpeech engine;
-    private final ArrayDeque<Utterance> pending = new ArrayDeque<>();
+    private final ArrayDeque<String> pending = new ArrayDeque<>();
     private boolean initializing = true;
     private boolean ready;
     private boolean closed;
@@ -32,37 +32,59 @@ final class OfflineSpeech implements AutoCloseable {
     private String activeId;
     private String activeLanguage;
     private Consumer<String> onError;
+    private Runnable whenReady;
 
-    OfflineSpeech(Context context) {
+    OfflineSpeech(Context context, String enginePackage) {
         Context app = context.getApplicationContext();
         engine = new TextToSpeech(app, status -> mainThread.post(() -> initialized(status)),
-                preferredEngine(app));
+                enginePackage);
     }
 
-    private static String preferredEngine(Context context) {
+    static OfflineSpeech systemReader(Context context, String mandarinEngine) {
         String preferred = Settings.Secure.getString(context.getContentResolver(), "tts_default_synth");
-        if (preferred != null && !preferred.isEmpty()) return preferred;
-        Intent service = new Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE);
-        for (ResolveInfo candidate : context.getPackageManager().queryIntentServices(service, 0)) {
-            if (candidate.serviceInfo != null) return candidate.serviceInfo.packageName;
+        if (preferred == null || preferred.isEmpty()) {
+            List<EngineOption> engines = installedEngines(context);
+            preferred = engines.stream().map(EngineOption::packageName)
+                    .filter(name -> !name.equals(mandarinEngine))
+                    .findFirst().orElse(engines.isEmpty() ? null : engines.get(0).packageName());
         }
-        return null;
+        return new OfflineSpeech(context, preferred);
+    }
+
+    static List<EngineOption> installedEngines(Context context) {
+        var packageManager = context.getPackageManager();
+        Intent service = new Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE);
+        List<EngineOption> engines = new ArrayList<>();
+        for (ResolveInfo candidate : packageManager.queryIntentServices(service, 0)) {
+            if (candidate.serviceInfo == null) continue;
+            String name = candidate.serviceInfo.packageName;
+            if (engines.stream().anyMatch(engine -> engine.packageName().equals(name))) continue;
+            String label = candidate.serviceInfo.applicationInfo.loadLabel(packageManager).toString();
+            engines.add(new EngineOption(name, label));
+        }
+        return engines;
     }
 
     private void initialized(int status) {
         if (closed) return;
         ready = status == TextToSpeech.SUCCESS;
         initializing = false;
-        if (!ready) return;
+        if (ready) registerCallbacks();
+        Runnable request = whenReady;
+        whenReady = null;
+        if (request != null) request.run();
+    }
+
+    private void registerCallbacks() {
         engine.setSpeechRate(0.88f);
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) {}
             @Override public void onDone(String id) {
                 mainThread.post(() -> {
                     if (!id.equals(activeId)) return;
-                    Log.d("ZiyaSpeech", "Offline playback finished (" + activeLanguage + ")");
                     activeId = null;
                     if (pending.isEmpty()) {
+                        Log.d("ZiyaSpeech", "Offline playback finished (" + activeLanguage + ")");
                         onError = null;
                     } else {
                         String error = speak(pending.removeFirst());
@@ -78,41 +100,38 @@ final class OfflineSpeech implements AutoCloseable {
         });
     }
 
-    String play(String text, String language, String chineseDefinition, Consumer<String> onError) {
-        if (initializing) return "正在准备语音，请再点一次。";
+    String play(String text, String language, Consumer<String> onError) {
         stop();
-        this.onError = onError;
-        if (language.equals("en")) enqueueTranslation(chineseDefinition);
-        String error = speak(new Utterance(text, language));
-        if (!error.isEmpty()) stop();
-        return error;
-    }
-
-    private String speak(Utterance utterance) {
-        String language = utterance.language();
+        if (text.isEmpty()) return "";
+        if (initializing) {
+            whenReady = () -> {
+                String error = play(text, language, onError);
+                if (!error.isEmpty()) onError.accept(error);
+            };
+            return "";
+        }
         Voice voice = ready ? chooseVoice(engine.getVoices(), language) : null;
         if (voice == null) {
             return language.equals("zh") ? "请在系统设置中安装普通话离线语音。" : "请在系统设置中安装英语离线语音。";
         }
-        activeId = "ziya-" + ++sequence;
+        if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return PLAYBACK_ERROR;
+        this.onError = onError;
         activeLanguage = language;
-        if (engine.setVoice(voice) != TextToSpeech.SUCCESS
-                || engine.speak(utterance.text(), TextToSpeech.QUEUE_FLUSH, null, activeId) == TextToSpeech.ERROR) {
+        enqueue(text);
+        String error = speak(pending.removeFirst());
+        if (!error.isEmpty()) stop();
+        return error;
+    }
+
+    private String speak(String text) {
+        activeId = "ziya-" + ++sequence;
+        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, activeId) == TextToSpeech.ERROR) {
             return PLAYBACK_ERROR;
         }
         return "";
     }
 
-    private void enqueueTranslation(String definition) {
-        List<String> senses = new ArrayList<>();
-        for (String line : definition.split("\\r\\n|\\r|\\n")) {
-            String sense = line.trim()
-                    .replaceFirst("^(?:[a-zA-Z]{1,8}\\.\\s*|\\[[^\\]]+\\]\\s*|\\d+[.)、]\\s*)+", "")
-                    .replaceFirst("[。；！？.!?;]+$", "")
-                    .trim();
-            if (sense.codePoints().anyMatch(PhotoText::isHan)) senses.add(sense);
-        }
-        String text = String.join("。", senses);
+    private void enqueue(String text) {
         int limit = TextToSpeech.getMaxSpeechInputLength();
         for (int start = 0; start < text.length(); ) {
             int end = Math.min(start + limit, text.length());
@@ -121,7 +140,7 @@ final class OfflineSpeech implements AutoCloseable {
                 if (pause >= start + limit / 2) end = pause + 1;
                 if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
             }
-            pending.addLast(new Utterance(text.substring(start, end), "zh"));
+            pending.addLast(text.substring(start, end));
             start = end;
         }
     }
@@ -159,6 +178,7 @@ final class OfflineSpeech implements AutoCloseable {
     void stop() {
         activeId = null;
         pending.clear();
+        whenReady = null;
         onError = null;
         if (ready) engine.stop();
     }

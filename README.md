@@ -4,7 +4,7 @@
 
 1. 点「拍照」打开相机，或点「选照片」从相册导入。首页也提供一张样例照片。
 2. 轻点照片里的字，或按住滑动。选框随手指移动，每次框住一个汉字或一个英文单词。可以用双指放大照片。
-3. 松手查看释义、拼音或音标。点「听读音」使用设备已安装的离线语音。英文词条先读单词，再用普通话读中文释义。
+3. 松手查看释义、拼音或音标。英文词条的「听英文」读单词本身，每条中文释义右侧的扬声器可单独朗读该条释义。
 
 OCR 模型和内置词库都随应用安装。识别和查词在本机完成，应用没有网络权限。释义页显示简体中文，原始照片保留原样。
 
@@ -39,6 +39,8 @@ OCR 模型和内置词库都随应用安装。识别和查词在本机完成，�
 ```
 
 APK 路径为 `app/build/outputs/apk/debug/app-debug.apk`。运行时发音依赖系统语音引擎。设备没有对应语音时，可到「文字转语音」系统设置中安装离线语音，也可以安装并打开一次 [eSpeak NG](https://f-droid.org/packages/com.reecedunn.espeak/) 来初始化本地语音。
+
+如需更自然的普通话，可另装 Sherpa‑ONNX 的 Kokoro 1.1 中英双语离线引擎。打开引擎，把 `Speaker ID` 设为 `3` 可试听中文女声 `zf_001`。然后在字芽首页打开「词典插件 → 普通话语音」，选择 `TTS Engine: Next-gen Kaldi`。英文使用系统语音引擎。 [声音样例](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) · [Android 引擎安装包](https://k2-fsa.github.io/sherpa/onnx/tts/apk-engine.html)
 
 ## 词库来源
 
