@@ -23,7 +23,7 @@ final class Ui {
     static final int LIME = 0xffdaf08e;
     static final int LINE = 0xffdaddcf;
 
-    enum IconType { SPROUT, CAMERA, GALLERY, SETTINGS, ARROW, BACK, SPEAKER, CLOSE, OFFLINE, BOOK, ADD }
+    enum IconType { SPROUT, CAMERA, GALLERY, SETTINGS, ARROW, BACK, SPEAKER, SEARCH, CLOSE, OFFLINE, BOOK, ADD }
 
     private final Context context;
 
@@ -171,6 +171,10 @@ final class Ui {
                     lines(canvas, 3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9);
                     canvas.drawArc(new RectF(10, 7, 19, 17), -55, 110, false, paint);
                     canvas.drawArc(new RectF(7, 4, 22, 20), -47, 94, false, paint);
+                }
+                case SEARCH -> {
+                    canvas.drawCircle(10, 10, 5.5f, paint);
+                    canvas.drawLine(14, 14, 20, 20, paint);
                 }
                 case CLOSE -> {
                     lines(canvas, 6, 6, 18, 18);

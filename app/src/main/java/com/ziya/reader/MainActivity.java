@@ -91,6 +91,7 @@ public final class MainActivity extends ComponentActivity {
     };
 
     private enum Page { HOME, PHOTO, PLUGINS }
+    private record SelectionPreview(EntryText.Preview text, CharacterStudy.Card study) {}
 
     @Override
     public void onCreate(Bundle saved) {
@@ -409,7 +410,7 @@ public final class MainActivity extends ComponentActivity {
         samplePhoto = sample;
         LinearLayout page = page(Page.PHOTO);
         add(page, header("点字查词", this::showHome), 0);
-        add(page, ui.text("轻点或滑动选字词，双击看释义", 15, MUTED, false), 10);
+        add(page, ui.text("轻点或滑动选字词，点放大镜看释义", 15, MUTED, false), 10);
         FrameLayout viewport = new FrameLayout(this);
         viewport.setBackground(ui.surface(0xffebece3, 21, 0));
         LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(-1, 0, 1);
@@ -499,7 +500,7 @@ public final class MainActivity extends ComponentActivity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
         SelectionFooter footer = new SelectionFooter(this, ui);
         ReadingView image = new ReadingView(this, new ReadingView.Listener() {
-            private final LruCache<String, EntryText.Preview> cached = new LruCache<>(128);
+            private final LruCache<String, SelectionPreview> cached = new LruCache<>(128);
             private Future<?> pending;
             private String highlighted = "";
 
@@ -512,6 +513,7 @@ public final class MainActivity extends ComponentActivity {
             }
 
             @Override public void preview(String text) {
+                request++;
                 highlighted = text;
                 if (pending != null) pending.cancel(false);
                 if (text.isEmpty()) {
@@ -521,19 +523,22 @@ public final class MainActivity extends ComponentActivity {
                 }
                 status.setVisibility(View.INVISIBLE);
                 String display = simplified.display(text);
-                EntryText.Preview preview = cached.get(text);
+                SelectionPreview preview = cached.get(text);
                 if (preview != null) {
-                    footer.show(display, preview.reading(), preview.note());
+                    showPreview(display, preview);
                     return;
                 }
-                footer.show(display, "", "");
+                footer.show(display, "", "", null);
                 pending = worker.submit(() -> {
                     try {
                         EntryText.Preview result = entryText.preview(text);
+                        CharacterStudy.Card study = PhotoText.isHan(display.codePointAt(0))
+                                ? characterStudy.card(display) : null;
+                        SelectionPreview ready = new SelectionPreview(result, study);
                         runOnUiThread(() -> {
                             if (isDestroyed() || !footer.isAttachedToWindow()) return;
-                            cached.put(text, result);
-                            if (highlighted.equals(text)) footer.show(display, result.reading(), result.note());
+                            cached.put(text, ready);
+                            if (highlighted.equals(text)) showPreview(display, ready);
                         });
                     } catch (IOException | RuntimeException error) {
                         Log.w(TAG, "Could not load selection preview", error);
@@ -541,10 +546,15 @@ public final class MainActivity extends ComponentActivity {
                 });
             }
 
+            private void showPreview(String display, SelectionPreview preview) {
+                footer.show(display, preview.text().reading(), preview.text().note(), preview.study());
+            }
+
             @Override public void selected(String text) {
                 lookUp(text, footer);
             }
         });
+        footer.addLookupButton(image::performClick);
         viewport.addView(image, new FrameLayout.LayoutParams(-1, -1));
         FrameLayout.LayoutParams overlay = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         overlay.setMargins(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9));
@@ -667,7 +677,7 @@ public final class MainActivity extends ComponentActivity {
             }
         });
         dialog.show();
-        if (!english) footer.setAlpha(0f);
+        footer.setAlpha(0f);
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(0x00000000));

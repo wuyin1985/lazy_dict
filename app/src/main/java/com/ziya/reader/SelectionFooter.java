@@ -3,33 +3,47 @@ package com.ziya.reader;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class SelectionFooter extends LinearLayout {
+    private final Ui ui;
+    private final FrameLayout wordRow;
     private final TextView word;
     private final TextView reading;
     private final TextView note;
     private final int fingerClearance;
     private final int returnClearance;
+    private ColoredCharacterView glyph;
     private float fingerY = Float.NaN;
 
     SelectionFooter(Context context, Ui ui) {
         super(context);
+        this.ui = ui;
         setOrientation(VERTICAL);
         setBackground(ui.surface(Ui.CARD, 21, Ui.LINE));
         setElevation(ui.dp(5));
         setPadding(ui.dp(17), ui.dp(10), ui.dp(17), ui.dp(10));
         fingerClearance = ui.dp(42);
         returnClearance = ui.dp(16);
+        wordRow = new FrameLayout(context);
         word = line(ui, 48, Ui.INK, true, 2);
+        word.setPadding(ui.dp(56), 0, ui.dp(56), 0);
+        wordRow.addView(word, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         reading = line(ui, 32, Ui.GREEN, false, 2);
         note = line(ui, 32, Ui.MUTED, false, 2);
+        addView(reading, new LayoutParams(-1, -2));
+        addView(wordRow, new LayoutParams(-1, -2));
+        addView(note, new LayoutParams(-1, -2));
         setVisibility(INVISIBLE);
         addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                 placeAwayFromFinger());
+    }
+
+    void addLookupButton(Runnable open) {
+        wordRow.addView(ui.iconButton(Ui.IconType.SEARCH, "查看释义", open),
+                new FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
     }
 
     void followFinger(float y) {
@@ -42,8 +56,27 @@ final class SelectionFooter extends LinearLayout {
         placeAwayFromFinger();
     }
 
-    void show(String selectedWord, String pronunciation, String annotation) {
+    void show(String selectedWord, String pronunciation, String annotation, CharacterStudy.Card study) {
+        boolean chinese = PhotoText.isHan(selectedWord.codePointAt(0));
+        int readingIndex = chinese ? 0 : 1;
+        if (indexOfChild(reading) != readingIndex) {
+            removeView(reading);
+            addView(reading, readingIndex, new LayoutParams(-1, -2));
+        }
         word.setText(selectedWord);
+        boolean colored = study != null && !study.strokes().isEmpty();
+        if (glyph != null) {
+            wordRow.removeView(glyph);
+            glyph = null;
+        }
+        if (colored) {
+            glyph = new ColoredCharacterView(getContext(), selectedWord, study);
+            int size = ui.dp(74);
+            wordRow.addView(glyph, 0, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        }
+        word.setTextColor(study != null && !study.parts().isEmpty()
+                ? ColoredCharacterView.partColor(0) : Ui.INK);
+        word.setVisibility(colored ? GONE : VISIBLE);
         reading.setText(pronunciation);
         reading.setVisibility(pronunciation.isEmpty() ? GONE : VISIBLE);
         note.setText(annotation);
@@ -66,17 +99,11 @@ final class SelectionFooter extends LinearLayout {
         }
     }
 
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent event) {
-        return false;
-    }
-
     private TextView line(Ui ui, int size, int color, boolean bold, int maxLines) {
         TextView line = ui.text("", size, color, bold);
         line.setGravity(Gravity.CENTER_HORIZONTAL);
         line.setMaxLines(maxLines);
         line.setEllipsize(TextUtils.TruncateAt.END);
-        addView(line, new LayoutParams(-1, -2));
         return line;
     }
 }
