@@ -4,7 +4,7 @@
 
 **[下载 Android 安装包](https://github.com/wuyin1985/lazy_dict/releases/latest/download/ziya.apk)** · [查看发布记录](https://github.com/wuyin1985/lazy_dict/releases)
 
-支持 Android 9 及以上版本。在安卓手机上下载并打开 `ziya.apk`，按系统提示安装。
+从 v0.5.2 起，安装包适用于支持 64 位 ARM（`arm64-v8a`）的 Android 9 及以上设备。下载并打开 `ziya.apk`，按系统提示安装。
 
 ## 使用流程
 
