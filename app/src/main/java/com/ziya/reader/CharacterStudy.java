@@ -20,6 +20,7 @@ import java.util.zip.ZipFile;
 final class CharacterStudy implements AutoCloseable {
     private static final String STROKES = "hanzi-strokes-v1.zip";
     private final Context context;
+    private final CharacterIllustrations illustrations;
     private final Map<String, Family> families = new HashMap<>();
     private final Map<String, String> familiarWords = new HashMap<>();
     private final Map<String, Components> decompositions = new HashMap<>();
@@ -33,14 +34,17 @@ final class CharacterStudy implements AutoCloseable {
     }
     record Part(String symbol, Family family) {}
     record Stroke(String path, int part) {}
-    record Card(String familiarWord, List<Part> parts, List<Stroke> strokes) {}
+    record Card(String familiarWord, List<Part> parts, List<Stroke> strokes,
+                CharacterIllustrations.Picture illustration) {}
     private record Components(String labels, String strokeGroups) {}
 
     CharacterStudy(Context context) {
         this.context = context.getApplicationContext();
+        illustrations = new CharacterIllustrations(context.getAssets());
     }
 
     void prepare(EntryText entryText) {
+        illustrations.prepare();
         try {
             loadWords();
             loadFamilies(entryText);
@@ -94,9 +98,11 @@ final class CharacterStudy implements AutoCloseable {
 
     Card card(String character) {
         String word = familiarWords.getOrDefault(character, "");
+        CharacterIllustrations.Picture illustration = illustrations.get(character);
         Family whole = family(character, character);
         if (whole != null) {
-            return new Card(word, Collections.singletonList(new Part(character, whole)), Collections.emptyList());
+            return new Card(word, Collections.singletonList(new Part(character, whole)),
+                    Collections.emptyList(), illustration);
         }
         Components components = decompositions.get(character);
         if (components != null) {
@@ -106,12 +112,12 @@ final class CharacterStudy implements AutoCloseable {
                     String symbol = point == 0x2ebc ? "月" : new String(Character.toChars(point));
                     parts.add(new Part(symbol, family(symbol, character)));
                 });
-                return new Card(word, parts, readStrokes(character, components.strokeGroups()));
+                return new Card(word, parts, readStrokes(character, components.strokeGroups()), illustration);
             } catch (IOException | RuntimeException error) {
                 Log.w("Ziya", "Could not load character strokes", error);
             }
         }
-        return new Card(word, Collections.emptyList(), Collections.emptyList());
+        return new Card(word, Collections.emptyList(), Collections.emptyList(), illustration);
     }
 
     private Family family(String symbol, String character) {

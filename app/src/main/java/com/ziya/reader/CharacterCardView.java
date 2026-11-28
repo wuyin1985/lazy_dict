@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -50,8 +51,26 @@ final class CharacterCardView extends LinearLayout {
         LinearLayout panel = ui.column();
         panel.setPadding(ui.dp(8), reading.isEmpty() ? 0 : ui.dp(8), ui.dp(8), 0);
         panel.setBackground(ui.surface(0xfff0f3e8, 20, 0));
-        addPinyin(panel, reading);
-        panel.addView(display, new LayoutParams(-1, ui.dp(124)));
+        LinearLayout letter = ui.column();
+        addPinyin(letter, reading);
+        letter.addView(display, new LayoutParams(-1, ui.dp(124)));
+        if (study.illustration() == null) {
+            panel.addView(letter, new LayoutParams(-1, -2));
+        } else {
+            LinearLayout row = ui.row();
+            row.addView(letter, new LayoutParams(0, -2, 1));
+            LinearLayout picture = ui.column();
+            ImageView illustration = new ImageView(getContext());
+            illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            CharacterIllustrations.bind(illustration, study.illustration());
+            illustration.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            picture.addView(illustration, new LayoutParams(-1, ui.dp(88)));
+            TextView caption = ui.text(study.illustration().description(), 16, Ui.GREEN, true);
+            caption.setGravity(Gravity.CENTER);
+            picture.addView(caption, new LayoutParams(-1, -2));
+            row.addView(picture, new LayoutParams(0, -2, 1));
+            panel.addView(row, new LayoutParams(-1, -2));
+        }
         addView(panel, new LayoutParams(-1, -2));
     }
 

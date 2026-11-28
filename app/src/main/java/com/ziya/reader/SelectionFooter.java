@@ -4,6 +4,7 @@ import android.content.Context;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -11,6 +12,7 @@ final class SelectionFooter extends LinearLayout {
     private final Ui ui;
     private final FrameLayout wordRow;
     private final TextView word;
+    private final ImageView illustration;
     private final TextView reading;
     private final TextView note;
     private final int fingerClearance;
@@ -31,6 +33,11 @@ final class SelectionFooter extends LinearLayout {
         word = line(ui, 48, Ui.INK, true, 2);
         word.setPadding(ui.dp(56), 0, ui.dp(56), 0);
         wordRow.addView(word, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        illustration = new ImageView(context);
+        illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        illustration.setVisibility(GONE);
+        wordRow.addView(illustration, new FrameLayout.LayoutParams(
+                ui.dp(48), ui.dp(48), Gravity.START | Gravity.CENTER_VERTICAL));
         reading = line(ui, 32, Ui.GREEN, false, 2);
         note = line(ui, 32, Ui.MUTED, false, 2);
         addView(reading, new LayoutParams(-1, -2));
@@ -77,6 +84,7 @@ final class SelectionFooter extends LinearLayout {
         word.setTextColor(study != null && !study.parts().isEmpty()
                 ? ColoredCharacterView.partColor(0) : Ui.INK);
         word.setVisibility(colored ? GONE : VISIBLE);
+        CharacterIllustrations.bind(illustration, study == null ? null : study.illustration());
         reading.setText(pronunciation);
         reading.setVisibility(pronunciation.isEmpty() ? GONE : VISIBLE);
         note.setText(annotation);
