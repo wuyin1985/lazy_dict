@@ -8,11 +8,7 @@
 
 ## 使用流程
 
-```mermaid
-flowchart LR
-    photo["拍照、选照片或试用样例"] --> select["轻点或滑动选字"]
-    select --> card["点放大镜或双击字词，打开释义"]
-```
+[![使用流程图。拍照或选图，轻点或滑动选字，再点放大镜或双击打开认字卡。](docs/usage-flow.svg)](docs/usage-flow.svg)
 
 | 首页 | 选字预览 | 认字卡 |
 | :---: | :---: | :---: |
