@@ -23,7 +23,9 @@ final class Ui {
     static final int LIME = 0xffdaf08e;
     static final int LINE = 0xffdaddcf;
 
-    enum IconType { SPROUT, CAMERA, GALLERY, SETTINGS, ARROW, BACK, SPEAKER, SEARCH, CLOSE, OFFLINE, BOOK, ADD }
+    enum IconType {
+        SPROUT, CAMERA, GALLERY, SETTINGS, ARROW, BACK, SPEAKER, SEARCH, HANDWRITING, CLOSE, OFFLINE, BOOK, ADD
+    }
 
     private final Context context;
 
@@ -175,6 +177,14 @@ final class Ui {
                 case SEARCH -> {
                     canvas.drawCircle(10, 10, 5.5f, paint);
                     canvas.drawLine(14, 14, 20, 20, paint);
+                }
+                case HANDWRITING -> {
+                    lines(canvas, 4, 16, 5.5f, 11.5f, 16.5f, 2, 20.5f, 6, 9, 15, 4, 16);
+                    lines(canvas, 13.5f, 4.6f, 17.4f, 8.5f);
+                    path.reset();
+                    path.moveTo(3.5f, 21);
+                    path.cubicTo(8, 17.5f, 12, 22.5f, 20.5f, 18.5f);
+                    canvas.drawPath(path, paint);
                 }
                 case CLOSE -> {
                     lines(canvas, 6, 6, 18, 18);

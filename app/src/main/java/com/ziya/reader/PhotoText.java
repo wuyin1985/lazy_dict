@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 
 record PhotoText(Bitmap bitmap, List<List<PhotoText.Token>> lines) {
     private static final Pattern TOKEN = Pattern.compile(
-            "\\p{IsHan}|[\\p{IsLatin}0-9]+(?:['’\\-][\\p{IsLatin}0-9]+)*");
-    private static final Pattern HAN_RUN = Pattern.compile("\\p{IsHan}{3,}");
+            "\\p{sc=Han}|[\\p{sc=Latin}0-9]+(?:['’\\-][\\p{sc=Latin}0-9]+)*");
+    private static final Pattern HAN_RUN = Pattern.compile("\\p{sc=Han}{3,}");
 
     record Token(String text, RectF bounds) {}
 

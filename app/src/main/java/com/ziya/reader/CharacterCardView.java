@@ -39,7 +39,7 @@ final class CharacterCardView extends LinearLayout {
 
     private void addGlyph(String reading, CharacterIllustrations.Picture picture) {
         View display;
-        if (study.strokes().isEmpty()) {
+        if (!study.hasColoredStrokes()) {
             TextView word = ui.text(character, 74,
                     study.parts().isEmpty() ? Ui.INK : ColoredCharacterView.partColor(0), true);
             word.setGravity(Gravity.CENTER);
@@ -90,7 +90,7 @@ final class CharacterCardView extends LinearLayout {
     }
 
     private void addParts() {
-        String heading = study.strokes().isEmpty() ? "偏旁" : "偏旁和部件";
+        String heading = study.hasColoredStrokes() ? "偏旁和部件" : "偏旁";
         addSection(ui.text(heading, 14, Ui.GREEN, true), 14);
         for (int start = 0; start < study.parts().size(); start += PARTS_PER_ROW) {
             LinearLayout row = ui.row();

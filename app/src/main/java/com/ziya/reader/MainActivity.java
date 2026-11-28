@@ -87,6 +87,7 @@ public final class MainActivity extends ComponentActivity {
     private Page currentPage;
     private boolean samplePhoto;
     private Dialog meaningDialog;
+    private Dialog strokeOrderDialog;
     private final OnBackPressedCallback backToHome = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() { showHome(); }
     };
@@ -413,7 +414,7 @@ public final class MainActivity extends ComponentActivity {
         samplePhoto = sample;
         LinearLayout page = page(Page.PHOTO);
         add(page, header("点字查词", this::showHome), 0);
-        add(page, ui.text("轻点或滑动选字词，点放大镜看释义", 15, MUTED, false), 10);
+        add(page, ui.text("轻点或滑动选字词，点手写图标看笔顺", 15, MUTED, false), 10);
         FrameLayout viewport = new FrameLayout(this);
         viewport.setBackground(ui.surface(0xffebece3, 21, 0));
         LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(-1, 0, 1);
@@ -498,7 +499,7 @@ public final class MainActivity extends ComponentActivity {
     private void showText(FrameLayout viewport, TextView status, PhotoText photo) {
         viewport.removeAllViews();
         String hint = photo.lines().isEmpty()
-                ? "没找到文字。可以重拍一张更清晰的照片。" : "可以用双指放大照片";
+                ? "没找到文字。可以重拍一张更清晰的照片。" : "从空白处拖动照片，也可以用双指缩放";
         status.setText(hint);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
         SelectionFooter footer = new SelectionFooter(this, ui);
@@ -529,10 +530,10 @@ public final class MainActivity extends ComponentActivity {
                 SelectionPreview preview = cached.get(text);
                 if (preview != null) {
                     CharacterIllustrations.Picture picture = illustrations.cached(display);
-                    showPreview(display, preview, picture);
+                    showPreview(text, display, preview, picture);
                     if (picture != null || !illustrations.contains(display)) return;
                 } else {
-                    footer.show(display, "", "", null, null);
+                    footer.show(display, "", "", null, null, null);
                 }
                 pending = worker.submit(() -> {
                     try {
@@ -541,7 +542,7 @@ public final class MainActivity extends ComponentActivity {
                         runOnUiThread(() -> {
                             if (isDestroyed() || !footer.isAttachedToWindow()) return;
                             cached.put(text, ready);
-                            if (highlighted.equals(text)) showPreview(display, ready, picture);
+                            if (highlighted.equals(text)) showPreview(text, display, ready, picture);
                         });
                     } catch (IOException | RuntimeException error) {
                         Log.w(TAG, "Could not load selection preview", error);
@@ -556,8 +557,13 @@ public final class MainActivity extends ComponentActivity {
                 return new SelectionPreview(result, study);
             }
 
-            private void showPreview(String display, SelectionPreview preview, CharacterIllustrations.Picture picture) {
-                footer.show(display, preview.text().reading(), preview.text().note(), preview.study(), picture);
+            private void showPreview(String text, String display, SelectionPreview preview,
+                                     CharacterIllustrations.Picture picture) {
+                String reading = preview.text().reading();
+                CharacterStudy.Card study = preview.study();
+                Runnable open = study == null || study.glyph() == null ? null : () ->
+                        showStrokeOrder(display, reading, study.glyph(), footer, () -> lookUp(text, footer));
+                footer.show(display, reading, preview.text().note(), study, picture, open);
             }
 
             @Override public void selected(String text) {
@@ -570,6 +576,49 @@ public final class MainActivity extends ComponentActivity {
         overlay.setMargins(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9));
         viewport.addView(footer, overlay);
         image.show(photo);
+    }
+
+    private void showStrokeOrder(String character, String reading, CharacterStudy.Glyph glyph,
+                                 SelectionFooter footer, Runnable lookup) {
+        if (strokeOrderDialog != null) return;
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        strokeOrderDialog = dialog;
+        LinearLayout card = ui.column();
+        card.setPadding(ui.dp(22), ui.dp(15), ui.dp(22), ui.dp(20));
+        card.setBackground(ui.surface(CARD, 26, 0));
+
+        LinearLayout top = ui.row();
+        top.addView(ui.text("笔顺与方向", 20, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(ui.iconButton(CLOSE, "关闭笔顺", dialog::dismiss),
+                new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
+        add(card, top, 0);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = ui.column();
+        add(content, ui.text("按编号顺序写，沿箭头方向运笔。", 15, MUTED, false), 0);
+        int height = Math.min(ui.dp(300), Math.max(ui.dp(150), root.getHeight() - ui.dp(240)));
+        add(content, new StrokeOrderPanel(this, ui, character, reading, glyph, height), 10);
+        add(content, ui.action("查看释义", SEARCH, false, () -> {
+            dialog.dismiss();
+            lookup.run();
+        }), 12);
+        scroll.addView(content);
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+        dialog.setContentView(card);
+        dialog.setOnDismissListener(ignored -> {
+            if (strokeOrderDialog == dialog) strokeOrderDialog = null;
+            footer.setAlpha(1f);
+        });
+        dialog.show();
+        footer.setAlpha(0f);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            window.setDimAmount(0.28f);
+            window.setGravity(Gravity.CENTER);
+            window.setLayout(Math.min(ui.dp(490), root.getWidth() - ui.dp(24)), -2);
+        }
     }
 
     private void lookUp(String text, SelectionFooter footer) {
@@ -797,6 +846,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        if (strokeOrderDialog != null) strokeOrderDialog.dismiss();
         if (meaningDialog != null) meaningDialog.dismiss();
         if (speech != null) speech.close();
         if (mandarinSpeech != null) mandarinSpeech.close();

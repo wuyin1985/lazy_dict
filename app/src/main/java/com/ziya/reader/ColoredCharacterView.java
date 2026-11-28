@@ -28,7 +28,7 @@ final class ColoredCharacterView extends View {
         List<String> labels = new ArrayList<>();
         for (CharacterStudy.Part part : card.parts()) labels.add(part.symbol());
         setContentDescription(character + "，部件 " + String.join("、", labels));
-        for (CharacterStudy.Stroke stroke : card.strokes()) {
+        for (CharacterStudy.Stroke stroke : card.glyph().strokes()) {
             strokes.add(new Line(parsePath(stroke.path()), stroke.part()));
         }
     }
@@ -59,7 +59,7 @@ final class ColoredCharacterView extends View {
         canvas.restore();
     }
 
-    private static Path parsePath(String value) {
+    static Path parsePath(String value) {
         StringTokenizer tokens = new StringTokenizer(value);
         Path path = new Path();
         while (tokens.hasMoreTokens()) {

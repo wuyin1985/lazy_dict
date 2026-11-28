@@ -20,6 +20,8 @@ final class ReadingView extends View {
         void selected(String text);
     }
 
+    private enum Gesture { SELECT, PAN_PENDING, PAN, TRANSFORM }
+
     private record Tap(PhotoText.Token token, float x, float y, long time) {}
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -40,7 +42,9 @@ final class ReadingView extends View {
     private PhotoText.Token current;
     private Tap pressedTap;
     private Tap previousTap;
-    private boolean transforming;
+    private Gesture gesture = Gesture.SELECT;
+    private float dragX;
+    private float dragY;
     private float previousDistance;
     private float previousCenterX;
     private float previousCenterY;
@@ -86,8 +90,9 @@ final class ReadingView extends View {
                 availableHeight / photo.bitmap().getHeight()) * zoom;
         float width = photo.bitmap().getWidth() * scale;
         float height = photo.bitmap().getHeight() * scale;
-        float maxPanX = Math.max(0, (width - availableWidth) / 2);
-        float maxPanY = Math.max(0, (height - availableHeight) / 2);
+        // A smaller photo can move within the inset. A larger photo can scroll to its edges.
+        float maxPanX = Math.abs(width - availableWidth) / 2;
+        float maxPanY = Math.abs(height - availableHeight) / 2;
         panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
         panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
         float left = (getWidth() - width) / 2 + panX;
@@ -174,15 +179,17 @@ final class ReadingView extends View {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 getParent().requestDisallowInterceptTouchEvent(true);
-                transforming = false;
-                trackFinger(event.getX(), event.getY());
+                dragX = event.getX();
+                dragY = event.getY();
+                trackFinger(dragX, dragY);
+                gesture = current == null ? Gesture.PAN_PENDING : Gesture.SELECT;
                 pressedTap = current == null ? null
-                        : new Tap(current, event.getX(), event.getY(), event.getEventTime());
+                        : new Tap(current, dragX, dragY, event.getEventTime());
                 if (pressedTap == null) previousTap = null;
             }
             case MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.getPointerCount() == 2) {
-                    transforming = true;
+                    gesture = Gesture.TRANSFORM;
                     previousDistance = 0;
                     cancelTaps();
                     clearSelection();
@@ -190,18 +197,24 @@ final class ReadingView extends View {
                 }
             }
             case MotionEvent.ACTION_MOVE -> {
-                if (transforming && event.getPointerCount() == 2) {
-                    transform(event);
-                } else if (!transforming) {
-                    trackFinger(event.getX(), event.getY());
-                    if (!continuesTap(event)) cancelTaps();
+                switch (gesture) {
+                    case SELECT -> {
+                        trackFinger(event.getX(), event.getY());
+                        if (!continuesTap(event)) cancelTaps();
+                    }
+                    case PAN_PENDING, PAN -> panPhoto(event.getX(), event.getY());
+                    case TRANSFORM -> {
+                        if (event.getPointerCount() == 2) transform(event);
+                    }
                 }
             }
             case MotionEvent.ACTION_POINTER_UP -> previousDistance = 0;
             case MotionEvent.ACTION_UP -> {
-                if (!transforming) {
+                if (gesture == Gesture.SELECT) {
                     trackFinger(event.getX(), event.getY());
                     finishTap(event);
+                } else if (gesture != Gesture.TRANSFORM) {
+                    panPhoto(event.getX(), event.getY());
                 }
                 listener.fingerReleased();
             }
@@ -213,6 +226,18 @@ final class ReadingView extends View {
             default -> { }
         }
         return true;
+    }
+
+    private void panPhoto(float x, float y) {
+        float dx = x - dragX;
+        float dy = y - dragY;
+        if (gesture == Gesture.PAN_PENDING && Math.hypot(dx, dy) <= touchSlop) return;
+        gesture = Gesture.PAN;
+        panX += dx;
+        panY += dy;
+        dragX = x;
+        dragY = y;
+        layoutImage();
     }
 
     private boolean continuesTap(MotionEvent event) {

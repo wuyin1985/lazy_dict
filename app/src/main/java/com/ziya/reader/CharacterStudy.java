@@ -9,7 +9,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +17,7 @@ import java.util.zip.ZipFile;
 
 /** Looks up the bundled character card data on the dictionary worker. */
 final class CharacterStudy implements AutoCloseable {
-    private static final String STROKES = "hanzi-strokes-v1.zip";
+    private static final String STROKES = "hanzi-strokes-v2.zip";
     private final Context context;
     private final Map<String, Family> families = new HashMap<>();
     private final Map<String, String> familiarWords = new HashMap<>();
@@ -32,8 +31,18 @@ final class CharacterStudy implements AutoCloseable {
         }
     }
     record Part(String symbol, Family family) {}
-    record Stroke(String path, int part) {}
-    record Card(String familiarWord, List<Part> parts, List<Stroke> strokes) {}
+    record Mark(float x, float y, float endX, float endY) {}
+    record Stroke(String path, int part, float[] median, Mark step, Mark overview, int arrowEnd) {}
+    record Glyph(float centerX, float centerY, float scale, List<Stroke> strokes, boolean colored) {
+        boolean hasOverview() {
+            return strokes.get(0).overview() != null;
+        }
+    }
+    record Card(String familiarWord, List<Part> parts, Glyph glyph) {
+        boolean hasColoredStrokes() {
+            return glyph != null && glyph.colored();
+        }
+    }
     private record Components(String labels, String strokeGroups) {}
 
     CharacterStudy(Context context) {
@@ -95,23 +104,24 @@ final class CharacterStudy implements AutoCloseable {
     Card card(String character) {
         String word = familiarWords.getOrDefault(character, "");
         Family whole = family(character, character);
-        if (whole != null) {
-            return new Card(word, Collections.singletonList(new Part(character, whole)), Collections.emptyList());
-        }
         Components components = decompositions.get(character);
-        if (components != null) {
-            try {
-                List<Part> parts = new ArrayList<>();
-                components.labels().codePoints().forEach(point -> {
-                    String symbol = point == 0x2ebc ? "月" : new String(Character.toChars(point));
-                    parts.add(new Part(symbol, family(symbol, character)));
-                });
-                return new Card(word, parts, readStrokes(character, components.strokeGroups()));
-            } catch (IOException | RuntimeException error) {
-                Log.w("Ziya", "Could not load character strokes", error);
-            }
+        List<Part> parts = new ArrayList<>();
+        String groups = null;
+        if (whole != null) {
+            parts.add(new Part(character, whole));
+        } else if (components != null) {
+            groups = components.strokeGroups();
+            components.labels().codePoints().forEach(point -> {
+                String symbol = point == 0x2ebc ? "月" : new String(Character.toChars(point));
+                parts.add(new Part(symbol, family(symbol, character)));
+            });
         }
-        return new Card(word, Collections.emptyList(), Collections.emptyList());
+        try {
+            return new Card(word, parts, readGlyph(character, groups));
+        } catch (IOException | RuntimeException error) {
+            Log.w("Ziya", "Could not load character strokes", error);
+            return new Card(word, parts, null);
+        }
     }
 
     private Family family(String symbol, String character) {
@@ -119,19 +129,42 @@ final class CharacterStudy implements AutoCloseable {
         return family != null && family.matches(character) ? family : null;
     }
 
-    private List<Stroke> readStrokes(String character, String groups) throws IOException {
+    private Glyph readGlyph(String character, String groups) throws IOException {
         if (strokes == null) strokes = new ZipFile(BundledAssets.localFile(context, STROKES));
         ZipEntry entry = strokes.getEntry(Integer.toHexString(character.codePointAt(0)) + ".path");
-        if (entry == null) throw new IOException("Missing character strokes");
+        if (entry == null) return null;
+        String[] parts = groups == null ? null : groups.split(",");
         List<Stroke> result = new ArrayList<>();
         try (BufferedReader input = reader(strokes.getInputStream(entry))) {
-            for (String group : groups.split(",")) {
-                String path = input.readLine();
-                if (path == null) throw new IOException("Missing stroke data");
-                result.add(new Stroke(path, Integer.parseInt(group)));
+            String header = input.readLine();
+            if (header == null) throw new IOException("Missing glyph dimensions");
+            float[] dimensions = numbers(header);
+            String line;
+            while ((line = input.readLine()) != null) {
+                String[] fields = line.split("\\t", -1);
+                int part = parts == null ? -1 : Integer.parseInt(parts[result.size()]);
+                Mark step = mark(fields[2]);
+                Mark overview = fields.length == 5 ? mark(fields[3]) : null;
+                int arrowEnd = fields.length == 5 ? Integer.parseInt(fields[4]) : 0;
+                result.add(new Stroke(fields[0], part, numbers(fields[1]), step, overview, arrowEnd));
             }
-            if (input.readLine() != null) throw new IOException("Too many stroke paths");
+            if (result.isEmpty() || (parts != null && parts.length != result.size())) {
+                throw new IOException("Unexpected number of strokes");
+            }
+            return new Glyph(dimensions[0], dimensions[1], dimensions[2], result, parts != null);
         }
+    }
+
+    private static Mark mark(String value) {
+        if (value.isEmpty()) return null;
+        float[] points = numbers(value);
+        return new Mark(points[0], points[1], points[2], points[3]);
+    }
+
+    private static float[] numbers(String line) {
+        String[] fields = line.split(" ");
+        float[] result = new float[fields.length];
+        for (int i = 0; i < fields.length; i++) result[i] = Float.parseFloat(fields[i]);
         return result;
     }
 

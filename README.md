@@ -8,15 +8,15 @@
 
 ## 使用流程
 
-[![使用流程图。拍照或选图，轻点或滑动选字，再点放大镜或双击打开认字卡。](docs/usage-flow.svg)](docs/usage-flow.svg)
+[![使用流程图。拍照或选图，轻点或滑动选字，点手写图标看笔顺，双击打开认字卡。](docs/usage-flow.svg)](docs/usage-flow.svg)
 
 | 首页 | 选字预览 | 认字卡 |
 | :---: | :---: | :---: |
-| <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="230" alt="字芽首页，可拍照、选照片或试用样例照片"></a> | <a href="docs/screenshots/selection.png"><img src="docs/screenshots/selection.png" width="230" alt="点选海字后，预览显示拼音、分色字形和放大镜"></a> | <a href="docs/screenshots/character-card.png"><img src="docs/screenshots/character-card.png" width="230" alt="海字认字卡，展开三点水后显示带拼音的同偏旁例字"></a> |
+| <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="230" alt="字芽首页，可拍照、选照片或试用样例照片"></a> | <a href="docs/screenshots/selection.png"><img src="docs/screenshots/selection.png" width="230" alt="点选洋字后，预览显示拼音、笔顺编号、方向箭头和手写图标"></a> | <a href="docs/screenshots/character-card.png"><img src="docs/screenshots/character-card.png" width="230" alt="海字认字卡，展开三点水后显示带拼音的同偏旁例字"></a> |
 
 1. **先拍一页。** 在首页点「拍照」，拍下绘本或课本上的文字。也可以点「选照片」，或点「试用样例照片」直接体验。
-2. **点一个不认识的字。** 轻点或用手指滑过照片，就能看到当前汉字和它上方的拼音。有字形数据的汉字会按部件着色。选中英文单词时，会显示一条中文意思和它的拼音。提示栏会避开手指，字太小可以用双指放大照片。
-3. **点放大镜查看释义。** 点提示栏里的放大镜，或在照片上双击同一个字词。汉字认字卡会显示大字和拼音，点「听读音」可以听这个字。收录的常用字会显示一个熟悉的词。点带箭头的偏旁可展开意思相关的同偏旁字，每个例字上方也有拼音。英文释义页可点「听英文」听单词和中文意思。按住释义可以看逐字拼音，松手收起。
+2. **点一个不认识的字。** 轻点或从文字开始滑动，就能看到当前汉字和拼音。有笔画数据的汉字用黑底白字标出笔顺，用白色箭头标出书写方向。点手写图标可放大并逐笔查看，标记较密的字直接从第一笔开始。选中英文单词时，会显示一条中文意思和它的拼音。提示栏会避开手指。按住空白处可拖动照片，也可以用双指缩放。
+3. **查看释义。** 在照片上双击同一个字词，或在笔顺页点「查看释义」。英文和没有笔画数据的汉字可直接点放大镜。汉字认字卡会显示大字和拼音，点「听读音」可以听这个字。收录的常用字会显示一个熟悉的词。点带箭头的偏旁可展开意思相关的同偏旁字，每个例字上方也有拼音。英文释义页可点「听英文」听单词和中文意思。按住释义可以看逐字拼音，松手收起。
 
 字芽识别一张照片里的中英文，中文释义以简体显示。识别和查词都在手机上离线完成。播放读音使用手机已安装的离线语音。
 
@@ -60,7 +60,7 @@ APK 路径为 `app/build/outputs/apk/debug/app-debug.apk`。运行时发音依�
 - 英文词库来自 ECDICT，采用 MIT 授权。 [ECDICT 快照](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a)
 - 简繁字形映射来自 OpenCC，采用 Apache 2.0 授权。 [OpenCC](https://github.com/BYVoid/OpenCC)
 - 拼音表来自 pypinyin 0.55.0 的字和词组数据，采用 MIT 授权。 [pypinyin](https://github.com/mozillazg/python-pinyin/tree/v0.55.0)
-- 认字卡的部件数据和笔画字形来自 Make Me a Hanzi。部件数据按 LGPL 3.0 或更新版本授权，笔画字形按 Arphic Public License 授权。熟悉的词语和同偏旁例字由本项目选编。 [Make Me a Hanzi 数据快照](https://github.com/skishore/makemeahanzi/tree/bddc96d41bef78427ed0e034e9f7e31d71fd1b92) · [授权文件](app/src/main/assets/licenses)
+- 部件、笔画字形和书写轨迹来自 Make Me a Hanzi。部件数据按 LGPL 3.0 或更新版本授权，笔画字形和轨迹按 Arphic Public License 授权。熟悉的词语和同偏旁例字由本项目选编。 [Make Me a Hanzi 数据快照](https://github.com/skishore/makemeahanzi/tree/bddc96d41bef78427ed0e034e9f7e31d71fd1b92) · [授权文件](app/src/main/assets/licenses)
 - 字义图标按统编小学语文教材的识字表和写字表选字。首批 50 张为原创插图。扩充批次使用原创绘图和 OpenMoji 17.0.0 素材，基于 OpenMoji 改编的图标按 CC BY-SA 4.0 授权。 [OpenMoji 素材](https://github.com/hfg-gmuend/openmoji/releases/tag/17.0.0) · [图标授权](app/src/main/assets/licenses/OpenMoji.txt)
 
 更新词库时，安装 Python 的 `opencc-python-reimplemented==0.1.7`，用上游的 `ecdict.csv` 和 Kaikki「汉语」JSONL 重新生成内置数据库：
@@ -71,7 +71,7 @@ python tools/build_dictionary.py ecdict.csv kaikki-zh.jsonl app/src/main/assets/
 
 更新拼音表时，安装 Python 的 `pypinyin==0.55.0`，然后执行 `python tools/build_pinyin.py app/src/main/assets/pinyin.tsv`。
 
-更新认字卡字形时，将 Make Me a Hanzi 的 `dictionary.txt` 和 `graphics.txt` 保存到同一个目录。将下列命令中的 `hanzi-source` 换成该目录。
+更新笔顺和认字卡字形时，先安装 Python 的 Shapely 2，将 Make Me a Hanzi 的 `dictionary.txt` 和 `graphics.txt` 保存到同一个目录。将下列命令中的 `hanzi-source` 换成该目录。脚本会计算编号和箭头的位置，生成供手机离线使用的数据。
 
 ```powershell
 python tools/build_hanzi.py hanzi-source app/src/main/assets

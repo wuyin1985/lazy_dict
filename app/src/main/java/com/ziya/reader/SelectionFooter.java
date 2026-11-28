@@ -3,6 +3,7 @@ package com.ziya.reader;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -17,7 +18,10 @@ final class SelectionFooter extends LinearLayout {
     private final TextView note;
     private final int fingerClearance;
     private final int returnClearance;
-    private ColoredCharacterView glyph;
+    private final View handwriting;
+    private View lookup;
+    private View glyph;
+    private Runnable openStrokeOrder;
     private float fingerY = Float.NaN;
 
     SelectionFooter(Context context, Ui ui) {
@@ -38,6 +42,10 @@ final class SelectionFooter extends LinearLayout {
         illustration.setVisibility(GONE);
         wordRow.addView(illustration, new FrameLayout.LayoutParams(
                 ui.dp(48), ui.dp(48), Gravity.START | Gravity.CENTER_VERTICAL));
+        handwriting = endButton(Ui.IconType.HANDWRITING, "查看笔顺和书写方向", () -> {
+            if (openStrokeOrder != null) openStrokeOrder.run();
+        });
+        handwriting.setVisibility(GONE);
         reading = line(ui, 32, Ui.GREEN, false, 2);
         note = line(ui, 32, Ui.MUTED, false, 2);
         addView(reading, new LayoutParams(-1, -2));
@@ -49,8 +57,14 @@ final class SelectionFooter extends LinearLayout {
     }
 
     void addLookupButton(Runnable open) {
-        wordRow.addView(ui.iconButton(Ui.IconType.SEARCH, "查看释义", open),
+        lookup = endButton(Ui.IconType.SEARCH, "查看释义", open);
+    }
+
+    private View endButton(Ui.IconType icon, String description, Runnable open) {
+        View button = ui.iconButton(icon, description, open);
+        wordRow.addView(button,
                 new FrameLayout.LayoutParams(ui.dp(48), ui.dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
+        return button;
     }
 
     void followFinger(float y) {
@@ -64,7 +78,7 @@ final class SelectionFooter extends LinearLayout {
     }
 
     void show(String selectedWord, String pronunciation, String annotation, CharacterStudy.Card study,
-              CharacterIllustrations.Picture picture) {
+              CharacterIllustrations.Picture picture, Runnable openStrokeOrder) {
         boolean chinese = PhotoText.isHan(selectedWord.codePointAt(0));
         int readingIndex = chinese ? 0 : 1;
         if (indexOfChild(reading) != readingIndex) {
@@ -72,19 +86,28 @@ final class SelectionFooter extends LinearLayout {
             addView(reading, readingIndex, new LayoutParams(-1, -2));
         }
         word.setText(selectedWord);
-        boolean colored = study != null && !study.strokes().isEmpty();
+        boolean hasStrokes = study != null && study.glyph() != null;
+        this.openStrokeOrder = openStrokeOrder;
+        handwriting.setVisibility(hasStrokes ? VISIBLE : GONE);
+        lookup.setVisibility(hasStrokes ? GONE : VISIBLE);
         if (glyph != null) {
             wordRow.removeView(glyph);
             glyph = null;
         }
-        if (colored) {
-            glyph = new ColoredCharacterView(getContext(), selectedWord, study);
-            int size = ui.dp(74);
-            wordRow.addView(glyph, 0, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        if (hasStrokes) {
+            glyph = new StrokeOrderView(getContext(), selectedWord, study.glyph());
+            int height = ui.dp(174);
+            if (getParent() instanceof View viewport && viewport.getHeight() > 0) {
+                height = Math.min(height, Math.max(ui.dp(92), viewport.getHeight() / 2));
+            }
+            FrameLayout.LayoutParams space = new FrameLayout.LayoutParams(-1, height, Gravity.CENTER);
+            space.setMarginStart(ui.dp(50));
+            space.setMarginEnd(ui.dp(50));
+            wordRow.addView(glyph, 0, space);
         }
         word.setTextColor(study != null && !study.parts().isEmpty()
                 ? ColoredCharacterView.partColor(0) : Ui.INK);
-        word.setVisibility(colored ? GONE : VISIBLE);
+        word.setVisibility(hasStrokes ? GONE : VISIBLE);
         CharacterIllustrations.bind(illustration, picture);
         reading.setText(pronunciation);
         reading.setVisibility(pronunciation.isEmpty() ? GONE : VISIBLE);
