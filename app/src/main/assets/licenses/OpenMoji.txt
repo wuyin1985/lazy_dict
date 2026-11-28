@@ -1,0 +1,10 @@
+Character illustration assets composed from OpenMoji 17.0.0
+https://openmoji.org/
+https://github.com/hfg-gmuend/openmoji/releases/tag/17.0.0
+
+All emojis designed by OpenMoji – the open-source emoji and icon project.
+License: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+ZiYa recolors, scales, and combines the OpenMoji artwork with original drawings.
+The illustrations produced from those compositions are shared under CC BY-SA 4.0.

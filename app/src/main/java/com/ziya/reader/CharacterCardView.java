@@ -25,19 +25,19 @@ final class CharacterCardView extends LinearLayout {
     private int expandedPart = -1;
 
     CharacterCardView(Context context, Ui ui, String character, String reading, CharacterStudy.Card study,
-                      Consumer<String> speak) {
+                      CharacterIllustrations.Picture picture, Consumer<String> speak) {
         super(context);
         this.ui = ui;
         this.character = character;
         this.study = study;
         setOrientation(VERTICAL);
-        addGlyph(reading);
+        addGlyph(reading, picture);
         addSection(ui.action("听读音", Ui.IconType.SPEAKER, true, () -> speak.accept(character)), 10);
         if (!study.familiarWord().isEmpty()) addFamiliarWord(speak);
         if (!study.parts().isEmpty()) addParts();
     }
 
-    private void addGlyph(String reading) {
+    private void addGlyph(String reading, CharacterIllustrations.Picture picture) {
         View display;
         if (study.strokes().isEmpty()) {
             TextView word = ui.text(character, 74,
@@ -54,21 +54,21 @@ final class CharacterCardView extends LinearLayout {
         LinearLayout letter = ui.column();
         addPinyin(letter, reading);
         letter.addView(display, new LayoutParams(-1, ui.dp(124)));
-        if (study.illustration() == null) {
+        if (picture == null) {
             panel.addView(letter, new LayoutParams(-1, -2));
         } else {
             LinearLayout row = ui.row();
             row.addView(letter, new LayoutParams(0, -2, 1));
-            LinearLayout picture = ui.column();
+            LinearLayout artwork = ui.column();
             ImageView illustration = new ImageView(getContext());
             illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            CharacterIllustrations.bind(illustration, study.illustration());
+            CharacterIllustrations.bind(illustration, picture);
             illustration.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            picture.addView(illustration, new LayoutParams(-1, ui.dp(88)));
-            TextView caption = ui.text(study.illustration().description(), 16, Ui.GREEN, true);
+            artwork.addView(illustration, new LayoutParams(-1, ui.dp(88)));
+            TextView caption = ui.text(picture.description(), 16, Ui.GREEN, true);
             caption.setGravity(Gravity.CENTER);
-            picture.addView(caption, new LayoutParams(-1, -2));
-            row.addView(picture, new LayoutParams(0, -2, 1));
+            artwork.addView(caption, new LayoutParams(-1, -2));
+            row.addView(artwork, new LayoutParams(0, -2, 1));
             panel.addView(row, new LayoutParams(-1, -2));
         }
         addView(panel, new LayoutParams(-1, -2));

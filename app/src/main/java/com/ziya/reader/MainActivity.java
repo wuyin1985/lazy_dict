@@ -76,6 +76,7 @@ public final class MainActivity extends ComponentActivity {
     private Dictionaries dictionaries;
     private EntryText entryText;
     private CharacterStudy characterStudy;
+    private CharacterIllustrations illustrations;
     private OfflineSpeech speech;
     private OfflineSpeech mandarinSpeech;
     private String mandarinEngine;
@@ -102,9 +103,11 @@ public final class MainActivity extends ComponentActivity {
         dictionaries = new Dictionaries(this, simplified);
         entryText = new EntryText(dictionaries, simplified);
         characterStudy = new CharacterStudy(this);
+        illustrations = new CharacterIllustrations(getAssets());
         worker.execute(() -> {
             entryText.prepare(getAssets());
             characterStudy.prepare(entryText);
+            illustrations.prepare();
         });
         mandarinEngine = getPreferences(MODE_PRIVATE).getString(MANDARIN_ENGINE, "");
         recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
@@ -525,20 +528,20 @@ public final class MainActivity extends ComponentActivity {
                 String display = simplified.display(text);
                 SelectionPreview preview = cached.get(text);
                 if (preview != null) {
-                    showPreview(display, preview);
-                    return;
+                    CharacterIllustrations.Picture picture = illustrations.cached(display);
+                    showPreview(display, preview, picture);
+                    if (picture != null || !illustrations.contains(display)) return;
+                } else {
+                    footer.show(display, "", "", null, null);
                 }
-                footer.show(display, "", "", null);
                 pending = worker.submit(() -> {
                     try {
-                        EntryText.Preview result = entryText.preview(text);
-                        CharacterStudy.Card study = PhotoText.isHan(display.codePointAt(0))
-                                ? characterStudy.card(display) : null;
-                        SelectionPreview ready = new SelectionPreview(result, study);
+                        SelectionPreview ready = preview != null ? preview : loadPreview(text, display);
+                        CharacterIllustrations.Picture picture = illustrations.load(display);
                         runOnUiThread(() -> {
                             if (isDestroyed() || !footer.isAttachedToWindow()) return;
                             cached.put(text, ready);
-                            if (highlighted.equals(text)) showPreview(display, ready);
+                            if (highlighted.equals(text)) showPreview(display, ready, picture);
                         });
                     } catch (IOException | RuntimeException error) {
                         Log.w(TAG, "Could not load selection preview", error);
@@ -546,8 +549,15 @@ public final class MainActivity extends ComponentActivity {
                 });
             }
 
-            private void showPreview(String display, SelectionPreview preview) {
-                footer.show(display, preview.text().reading(), preview.text().note(), preview.study());
+            private SelectionPreview loadPreview(String text, String display) throws IOException {
+                EntryText.Preview result = entryText.preview(text);
+                CharacterStudy.Card study = PhotoText.isHan(display.codePointAt(0))
+                        ? characterStudy.card(display) : null;
+                return new SelectionPreview(result, study);
+            }
+
+            private void showPreview(String display, SelectionPreview preview, CharacterIllustrations.Picture picture) {
+                footer.show(display, preview.text().reading(), preview.text().note(), preview.study(), picture);
             }
 
             @Override public void selected(String text) {
@@ -569,8 +579,9 @@ public final class MainActivity extends ComponentActivity {
                 EntryText.Details details = entryText.details(text);
                 CharacterStudy.Card study = details.result().language().equals("zh")
                         ? characterStudy.card(details.word()) : null;
+                CharacterIllustrations.Picture picture = study == null ? null : illustrations.load(details.word());
                 runOnUiThread(() -> {
-                    if (isCurrent(id)) showMeaning(details, study, footer);
+                    if (isCurrent(id)) showMeaning(details, study, picture, footer);
                 });
             } catch (IOException | RuntimeException error) {
                 Log.e(TAG, "Cannot look up " + text, error);
@@ -581,7 +592,8 @@ public final class MainActivity extends ComponentActivity {
         });
     }
 
-    private void showMeaning(EntryText.Details details, CharacterStudy.Card study, SelectionFooter footer) {
+    private void showMeaning(EntryText.Details details, CharacterStudy.Card study,
+                             CharacterIllustrations.Picture picture, SelectionFooter footer) {
         Dictionaries.Result result = details.result();
         boolean english = result.language().equals("en");
         if (meaningDialog != null) {
@@ -616,7 +628,7 @@ public final class MainActivity extends ComponentActivity {
         scroll.addView(contents);
         String word = details.word();
         if (study != null) {
-            add(contents, new CharacterCardView(this, ui, word, details.reading(), study,
+            add(contents, new CharacterCardView(this, ui, word, details.reading(), study, picture,
                     spoken -> playSpeech(spoken, "zh")), 3);
         } else {
             TextView title = ui.text(word, 34, INK, true);

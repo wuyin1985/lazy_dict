@@ -63,7 +63,8 @@ final class SelectionFooter extends LinearLayout {
         placeAwayFromFinger();
     }
 
-    void show(String selectedWord, String pronunciation, String annotation, CharacterStudy.Card study) {
+    void show(String selectedWord, String pronunciation, String annotation, CharacterStudy.Card study,
+              CharacterIllustrations.Picture picture) {
         boolean chinese = PhotoText.isHan(selectedWord.codePointAt(0));
         int readingIndex = chinese ? 0 : 1;
         if (indexOfChild(reading) != readingIndex) {
@@ -84,7 +85,7 @@ final class SelectionFooter extends LinearLayout {
         word.setTextColor(study != null && !study.parts().isEmpty()
                 ? ColoredCharacterView.partColor(0) : Ui.INK);
         word.setVisibility(colored ? GONE : VISIBLE);
-        CharacterIllustrations.bind(illustration, study == null ? null : study.illustration());
+        CharacterIllustrations.bind(illustration, picture);
         reading.setText(pronunciation);
         reading.setVisibility(pronunciation.isEmpty() ? GONE : VISIBLE);
         note.setText(annotation);

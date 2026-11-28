@@ -61,6 +61,7 @@ APK 路径为 `app/build/outputs/apk/debug/app-debug.apk`。运行时发音依�
 - 简繁字形映射来自 OpenCC，采用 Apache 2.0 授权。 [OpenCC](https://github.com/BYVoid/OpenCC)
 - 拼音表来自 pypinyin 0.55.0 的字和词组数据，采用 MIT 授权。 [pypinyin](https://github.com/mozillazg/python-pinyin/tree/v0.55.0)
 - 认字卡的部件数据和笔画字形来自 Make Me a Hanzi。部件数据按 LGPL 3.0 或更新版本授权，笔画字形按 Arphic Public License 授权。熟悉的词语和同偏旁例字由本项目选编。 [Make Me a Hanzi 数据快照](https://github.com/skishore/makemeahanzi/tree/bddc96d41bef78427ed0e034e9f7e31d71fd1b92) · [授权文件](app/src/main/assets/licenses)
+- 字义图标按统编小学语文教材的识字表和写字表选字。首批 50 张为原创插图。扩充批次使用原创绘图和 OpenMoji 17.0.0 素材，基于 OpenMoji 改编的图标按 CC BY-SA 4.0 授权。 [OpenMoji 素材](https://github.com/hfg-gmuend/openmoji/releases/tag/17.0.0) · [图标授权](app/src/main/assets/licenses/OpenMoji.txt)
 
 更新词库时，安装 Python 的 `opencc-python-reimplemented==0.1.7`，用上游的 `ecdict.csv` 和 Kaikki「汉语」JSONL 重新生成内置数据库：
 
@@ -74,4 +75,10 @@ python tools/build_dictionary.py ecdict.csv kaikki-zh.jsonl app/src/main/assets/
 
 ```powershell
 python tools/build_hanzi.py hanzi-source app/src/main/assets
+```
+
+更新字义图标时，安装 Python 的 `Pillow` 和 `resvg-py`，从 [OpenMoji 17.0.0](https://github.com/hfg-gmuend/openmoji/releases/tag/17.0.0) 下载彩色 SVG 压缩包。字表和配图数据在 `tools/hanzi_scenes/`。
+
+```powershell
+python tools/build_hanzi_icons.py app/src/main/assets/hanzi-icons --openmoji openmoji-svg-color.zip
 ```

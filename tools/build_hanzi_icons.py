@@ -1,9 +1,10 @@
-"""Build the original 50 reading icons with Pillow (WebP enabled).
+"""Build the offline character illustrations with Pillow and resvg-py.
 
-    python tools/build_hanzi_icons.py app/src/main/assets/hanzi-icons
+    python tools/build_hanzi_icons.py app/src/main/assets/hanzi-icons --openmoji path/to/openmoji-svg-color.zip
 
-The illustrated characters are from appendix 4 of the 2022 Chinese curriculum.
-Each caption names the concrete subject the child sees in the picture.
+Use the OpenMoji 17.0.0 color SVG archive. The first 50 pictures are original
+Pillow drawings. Later batches are composed in the same palette from illustrated
+props and are described in hanzi_scenes/*.tsv.
 """
 
 import argparse
@@ -615,17 +616,33 @@ def bamboo(d):
 
 
 def main():
+    from hanzi_scene_renderer import SceneRenderer, read_batches
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--openmoji", required=True, type=Path)
     args = parser.parse_args()
+    scenes = read_batches(Path(__file__).with_name("hanzi_scenes"), set(PICTURES))
+
+    def original(character):
+        drawing = Drawing()
+        PICTURES[character][1](drawing)
+        return drawing.image.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+
+    def save(character, caption, icon, compression_method):
+        icon.save(args.output / f"{ord(character):x}.webp", quality=84, method=compression_method)
+        index.append(f"{character}\t{caption}\n")
+
     args.output.mkdir(parents=True, exist_ok=True)
     index = []
-    for character, (caption, draw) in PICTURES.items():
-        drawing = Drawing()
-        draw(drawing)
-        icon = drawing.image.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
-        icon.save(args.output / f"{ord(character):x}.webp", quality=84, method=6)
-        index.append(f"{character}\t{caption}\n")
+    for character, (caption, _) in PICTURES.items():
+        save(character, caption, original(character), 6)
+    with SceneRenderer(args.openmoji, original, set(PICTURES), Drawing) as renderer:
+        for character, caption, recipe in scenes:
+            try:
+                save(character, caption, renderer.render(recipe), 4)
+            except (KeyError, ValueError) as error:
+                raise ValueError(f"{character} {caption}: {error}") from error
     (args.output / "index.tsv").write_text("".join(index), encoding="utf-8", newline="\n")
 
 
