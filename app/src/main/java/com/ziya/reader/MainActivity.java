@@ -103,7 +103,7 @@ public final class MainActivity extends ComponentActivity {
         characterStudy = new CharacterStudy(this);
         worker.execute(() -> {
             entryText.prepare(getAssets());
-            characterStudy.prepare();
+            characterStudy.prepare(entryText);
         });
         mandarinEngine = getPreferences(MODE_PRIVATE).getString(MANDARIN_ENGINE, "");
         recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());

@@ -92,6 +92,15 @@ final class EntryText {
         return result.language().equals("zh") ? toPinyin(word) : "";
     }
 
+    String readingInWord(String character, String word) {
+        if (pinyin == null) return "";
+        int offset = word.indexOf(character);
+        for (OfflinePinyin.Annotation annotation : pinyin.annotations(word, 0)) {
+            if (annotation.start() == offset) return annotation.reading();
+        }
+        return toPinyin(character);
+    }
+
     private String toPinyin(String text) {
         return pinyin == null ? "" : pinyin.reading(text);
     }

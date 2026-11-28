@@ -25,7 +25,7 @@ final class CharacterStudy implements AutoCloseable {
     private final Map<String, Components> decompositions = new HashMap<>();
     private ZipFile strokes;
 
-    record Example(String character, String word) {}
+    record Example(String character, String word, String reading) {}
     record Family(String name, String clue, List<Example> examples, String appliesTo) {
         boolean matches(String character) {
             return appliesTo.isEmpty() || appliesTo.contains(character);
@@ -40,10 +40,10 @@ final class CharacterStudy implements AutoCloseable {
         this.context = context.getApplicationContext();
     }
 
-    void prepare() {
+    void prepare(EntryText entryText) {
         try {
             loadWords();
-            loadFamilies();
+            loadFamilies(entryText);
             loadComponents();
         } catch (IOException | RuntimeException error) {
             Log.e("Ziya", "Could not load character study data", error);
@@ -63,7 +63,7 @@ final class CharacterStudy implements AutoCloseable {
         }
     }
 
-    private void loadFamilies() throws IOException {
+    private void loadFamilies(EntryText entryText) throws IOException {
         try (BufferedReader input = reader(context.getAssets().open("learning-radicals.tsv"))) {
             String line;
             while ((line = input.readLine()) != null) {
@@ -72,7 +72,8 @@ final class CharacterStudy implements AutoCloseable {
                 List<Example> examples = new ArrayList<>();
                 for (String item : fields[3].split(" ")) {
                     String[] example = item.split(":", 2);
-                    examples.add(new Example(example[0], example[1]));
+                    examples.add(new Example(example[0], example[1],
+                            entryText.readingInWord(example[0], example[1])));
                     familiarWords.putIfAbsent(example[0], example[1]);
                 }
                 families.put(fields[0], new Family(fields[1], fields[2], examples,

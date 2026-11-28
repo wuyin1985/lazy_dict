@@ -30,13 +30,13 @@ final class CharacterCardView extends LinearLayout {
         this.character = character;
         this.study = study;
         setOrientation(VERTICAL);
-        addGlyph();
-        addActions(reading, speak);
+        addGlyph(reading);
+        addSection(ui.action("听读音", Ui.IconType.SPEAKER, true, () -> speak.accept(character)), 10);
         if (!study.familiarWord().isEmpty()) addFamiliarWord(speak);
         if (!study.parts().isEmpty()) addParts();
     }
 
-    private void addGlyph() {
+    private void addGlyph(String reading) {
         View display;
         if (study.strokes().isEmpty()) {
             TextView word = ui.text(character, 74,
@@ -47,36 +47,12 @@ final class CharacterCardView extends LinearLayout {
             glyph = new ColoredCharacterView(getContext(), character, study);
             display = glyph;
         }
-        display.setBackground(ui.surface(0xfff0f3e8, 20, 0));
-        addView(display, new LayoutParams(-1, ui.dp(124)));
-    }
-
-    private void addActions(String reading, Consumer<String> speak) {
-        LinearLayout actions = ui.row();
-        View speakButton = ui.action("听读音", Ui.IconType.SPEAKER, true, () -> speak.accept(character));
-        actions.addView(speakButton, new LayoutParams(0, -2, 1));
-        if (reading.isEmpty()) {
-            addSection(actions, 10);
-            return;
-        }
-        TextView pinyin = ui.text(reading, 25, Ui.GREEN, true);
-        pinyin.setGravity(Gravity.CENTER);
-        pinyin.setVisibility(GONE);
-        TextView toggle = ui.text("看拼音", 16, Ui.GREEN, true);
-        toggle.setGravity(Gravity.CENTER);
-        toggle.setPadding(ui.dp(9), 0, ui.dp(9), 0);
-        toggle.setMinHeight(ui.dp(55));
-        toggle.setBackground(ui.ripple(Ui.CARD, 17, Ui.LINE));
-        toggle.setOnClickListener(view -> {
-            boolean reveal = pinyin.getVisibility() != VISIBLE;
-            pinyin.setVisibility(reveal ? VISIBLE : GONE);
-            toggle.setText(reveal ? "收起拼音" : "看拼音");
-        });
-        LayoutParams toggleLayout = new LayoutParams(0, -2, 0.72f);
-        toggleLayout.leftMargin = ui.dp(8);
-        actions.addView(toggle, toggleLayout);
-        addSection(actions, 10);
-        addSection(pinyin, 5);
+        LinearLayout panel = ui.column();
+        panel.setPadding(ui.dp(8), reading.isEmpty() ? 0 : ui.dp(8), ui.dp(8), 0);
+        panel.setBackground(ui.surface(0xfff0f3e8, 20, 0));
+        addPinyin(panel, reading);
+        panel.addView(display, new LayoutParams(-1, ui.dp(124)));
+        addView(panel, new LayoutParams(-1, -2));
     }
 
     private void addFamiliarWord(Consumer<String> speak) {
@@ -167,6 +143,7 @@ final class CharacterCardView extends LinearLayout {
                 LinearLayout tile = ui.column();
                 tile.setGravity(Gravity.CENTER_HORIZONTAL);
                 tile.setPadding(ui.dp(3), ui.dp(4), ui.dp(3), ui.dp(5));
+                addPinyin(tile, example.reading());
                 TextView word = ui.text(example.character(), 27, Ui.INK, true);
                 word.setGravity(Gravity.CENTER);
                 TextView phrase = ui.text(example.word(), 13, Ui.MUTED, false);
@@ -184,6 +161,13 @@ final class CharacterCardView extends LinearLayout {
                         new Rect(0, 0, familyPanel.getWidth(), familyPanel.getHeight()), false);
             }
         });
+    }
+
+    private void addPinyin(LinearLayout group, String reading) {
+        if (reading.isEmpty()) return;
+        TextView pinyin = ui.text(reading, 20, Ui.GREEN, true);
+        pinyin.setGravity(Gravity.CENTER);
+        group.addView(pinyin, new LayoutParams(-1, -2));
     }
 
     private void addSection(View child, int top) {
