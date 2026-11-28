@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.LruCache;
 import android.view.Gravity;
@@ -411,9 +412,11 @@ public final class MainActivity extends ComponentActivity {
         page.addView(viewport, area);
         ProgressBar loading = new ProgressBar(this);
         viewport.addView(loading, new FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.CENTER));
-        SelectionFooter footer = new SelectionFooter(this, ui);
-        footer.showStatus("正在识别照片上的字……");
-        add(page, footer, 9);
+        TextView status = ui.text("正在识别照片上的字……", 15, MUTED, false);
+        status.setSingleLine(true);
+        status.setEllipsize(TextUtils.TruncateAt.END);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(page, status, 7);
 
         worker.execute(() -> {
             Bitmap bitmap;
@@ -438,7 +441,7 @@ public final class MainActivity extends ComponentActivity {
                 }
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Could not read a photo", error);
-                runOnUiThread(() -> photoError(id, viewport, footer, "照片打不开。请返回后重拍或选一张照片。"));
+                runOnUiThread(() -> photoError(id, viewport, status, "照片打不开。请返回后重拍或选一张照片。"));
                 return;
             } finally {
                 if (deleteSource) sourceFile.delete();
@@ -452,11 +455,11 @@ public final class MainActivity extends ComponentActivity {
                 cachedPhoto = savedPhoto;
                 recognizer.process(InputImage.fromBitmap(bitmap, 0))
                         .addOnSuccessListener(raw -> {
-                            if (isCurrent(id)) showText(viewport, footer, PhotoText.from(bitmap, raw));
+                            if (isCurrent(id)) showText(viewport, status, PhotoText.from(bitmap, raw));
                         })
                         .addOnFailureListener(error -> {
                             Log.w(TAG, "OCR failed", error);
-                            photoError(id, viewport, footer, "识别失败。请返回后重拍或选一张清晰的照片。");
+                            photoError(id, viewport, status, "识别失败。请返回后重拍或选一张清晰的照片。");
                         });
             });
         });
@@ -473,33 +476,41 @@ public final class MainActivity extends ComponentActivity {
         return null;
     }
 
-    private void photoError(long id, FrameLayout viewport, SelectionFooter footer, String message) {
+    private void photoError(long id, FrameLayout viewport, TextView status, String message) {
         if (!isCurrent(id)) return;
         viewport.removeAllViews();
         TextView label = ui.text(message, 17, MUTED, true);
         label.setPadding(ui.dp(18), 0, ui.dp(18), 0);
         label.setGravity(Gravity.CENTER);
         viewport.addView(label, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        footer.showStatus("照片未读入");
+        status.setText("照片未读入");
     }
 
-    private void showText(FrameLayout viewport, SelectionFooter footer, PhotoText photo) {
+    private void showText(FrameLayout viewport, TextView status, PhotoText photo) {
         viewport.removeAllViews();
         String hint = photo.lines().isEmpty()
                 ? "没找到文字。可以重拍一张更清晰的照片。" : "可以用双指放大照片";
-        footer.showStatus(hint);
+        status.setText(hint);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+        SelectionFooter footer = new SelectionFooter(this, ui);
         ReadingView image = new ReadingView(this, new ReadingView.Listener() {
             private final LruCache<String, EntryText.Preview> cached = new LruCache<>(128);
             private Future<?> pending;
             private String highlighted = "";
 
+            @Override public void fingerMoved(float y) {
+                footer.followFinger(y);
+            }
+
             @Override public void preview(String text) {
                 highlighted = text;
                 if (pending != null) pending.cancel(false);
                 if (text.isEmpty()) {
-                    footer.showStatus(hint);
+                    footer.setVisibility(View.INVISIBLE);
+                    status.setVisibility(View.VISIBLE);
                     return;
                 }
+                status.setVisibility(View.INVISIBLE);
                 String display = simplified.display(text);
                 EntryText.Preview preview = cached.get(text);
                 if (preview != null) {
@@ -526,6 +537,9 @@ public final class MainActivity extends ComponentActivity {
             }
         });
         viewport.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams overlay = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        overlay.setMargins(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9));
+        viewport.addView(footer, overlay);
         image.show(photo);
     }
 
@@ -567,7 +581,15 @@ public final class MainActivity extends ComponentActivity {
                 new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
         add(card, top, 0);
 
-        ScrollView scroll = new ScrollView(this);
+        int cap = Math.max(ui.dp(165), Math.round(root.getHeight() * 0.66f) - ui.dp(56));
+        ScrollView scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int height = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
+                        ? cap : Math.min(cap, MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
+        };
         LinearLayout contents = ui.column();
         scroll.addView(contents);
         String word = details.word();
@@ -591,14 +613,12 @@ public final class MainActivity extends ComponentActivity {
                     : "这个语言的词库已关闭。可以在首页的「词典插件」中开启。";
             add(contents, definitionText(message), 6);
         } else {
+            if (details.senses().stream().anyMatch(sense -> !sense.annotations().isEmpty())) {
+                add(contents, ui.text("按住释义看拼音", 13, MUTED, false), 4);
+            }
             for (EntryText.Sense sense : details.senses()) {
-                LinearLayout definition = ui.column();
-                if (!sense.pinyin().isEmpty()) {
-                    TextView pinyin = ui.text(sense.pinyin(), 15, GREEN, false);
-                    pinyin.setLineSpacing(ui.dp(2), 1);
-                    add(definition, pinyin, 0);
-                }
-                add(definition, definitionText(sense.text()), sense.pinyin().isEmpty() ? 0 : 2);
+                TextView definition = sense.annotations().isEmpty() ? definitionText(sense.text())
+                        : new PinyinDefinitionView(this, ui, sense.text(), sense.annotations());
                 add(contents, definition, 10);
             }
         }
@@ -622,10 +642,7 @@ public final class MainActivity extends ComponentActivity {
             add(contents, attribution, 10);
         }
         int width = Math.min(ui.dp(490), root.getWidth() - ui.dp(24));
-        int cap = Math.max(ui.dp(165), Math.round(root.getHeight() * 0.66f) - ui.dp(56));
-        contents.measure(View.MeasureSpec.makeMeasureSpec(width - ui.dp(44), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        card.addView(scroll, new LinearLayout.LayoutParams(-1, Math.min(contents.getMeasuredHeight(), cap)));
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
 
         dialog.setContentView(card);
         dialog.setOnDismissListener(ignored -> {

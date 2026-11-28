@@ -13,6 +13,7 @@ import java.util.List;
 
 final class ReadingView extends View {
     interface Listener {
+        void fingerMoved(float y);
         void preview(String text);
         void selected(String text);
     }
@@ -112,6 +113,7 @@ final class ReadingView extends View {
     }
 
     private void trackFinger(float x, float y) {
+        listener.fingerMoved(y);
         if (!image.contains(x, y)) {
             clearSelection();
             return;

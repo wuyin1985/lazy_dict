@@ -5,6 +5,7 @@ import android.util.Log;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -18,7 +19,7 @@ final class EntryText {
     private static final int MAX_NOTE_LENGTH = 12;
 
     record Preview(String reading, String note) {}
-    record Sense(String text, String pinyin) {}
+    record Sense(String text, List<OfflinePinyin.Annotation> annotations) {}
     record Details(String word, String reading, Dictionaries.Result result, List<Sense> senses) {}
 
     private final Dictionaries dictionaries;
@@ -73,7 +74,13 @@ final class EntryText {
             Pattern separator = result.language().equals("en") ? ENGLISH_SENSES : CHINESE_SENSES;
             for (String segment : separator.split(definition)) {
                 String sense = segment.trim();
-                if (!sense.isEmpty()) senses.add(new Sense(sense, toPinyin(withoutLabels(sense))));
+                if (!sense.isEmpty()) {
+                    var labels = LEADING_LABELS.matcher(sense);
+                    int start = labels.find() ? labels.end() : 0;
+                    List<OfflinePinyin.Annotation> annotations =
+                            pinyin == null ? Collections.emptyList() : pinyin.annotations(sense, start);
+                    senses.add(new Sense(sense, annotations));
+                }
             }
         }
         return new Details(word, reading(word, result), result, senses);
