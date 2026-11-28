@@ -75,6 +75,7 @@ public final class MainActivity extends ComponentActivity {
     private SimplifiedChinese simplified;
     private Dictionaries dictionaries;
     private EntryText entryText;
+    private CharacterStudy characterStudy;
     private OfflineSpeech speech;
     private OfflineSpeech mandarinSpeech;
     private String mandarinEngine;
@@ -99,7 +100,11 @@ public final class MainActivity extends ComponentActivity {
         simplified = new SimplifiedChinese(getAssets());
         dictionaries = new Dictionaries(this, simplified);
         entryText = new EntryText(dictionaries, simplified);
-        worker.execute(() -> entryText.prepare(getAssets()));
+        characterStudy = new CharacterStudy(this);
+        worker.execute(() -> {
+            entryText.prepare(getAssets());
+            characterStudy.prepare();
+        });
         mandarinEngine = getPreferences(MODE_PRIVATE).getString(MANDARIN_ENGINE, "");
         recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
         getOnBackPressedDispatcher().addCallback(this, backToHome);
@@ -537,7 +542,7 @@ public final class MainActivity extends ComponentActivity {
             }
 
             @Override public void selected(String text) {
-                lookUp(text);
+                lookUp(text, footer);
             }
         });
         viewport.addView(image, new FrameLayout.LayoutParams(-1, -1));
@@ -547,13 +552,15 @@ public final class MainActivity extends ComponentActivity {
         image.show(photo);
     }
 
-    private void lookUp(String text) {
+    private void lookUp(String text, SelectionFooter footer) {
         int id = ++request;
         worker.execute(() -> {
             try {
                 EntryText.Details details = entryText.details(text);
+                CharacterStudy.Card study = details.result().language().equals("zh")
+                        ? characterStudy.card(details.word()) : null;
                 runOnUiThread(() -> {
-                    if (isCurrent(id)) showMeaning(details);
+                    if (isCurrent(id)) showMeaning(details, study, footer);
                 });
             } catch (IOException | RuntimeException error) {
                 Log.e(TAG, "Cannot look up " + text, error);
@@ -564,8 +571,9 @@ public final class MainActivity extends ComponentActivity {
         });
     }
 
-    private void showMeaning(EntryText.Details details) {
+    private void showMeaning(EntryText.Details details, CharacterStudy.Card study, SelectionFooter footer) {
         Dictionaries.Result result = details.result();
+        boolean english = result.language().equals("en");
         if (meaningDialog != null) {
             stopSpeech();
             meaningDialog.dismiss();
@@ -578,14 +586,14 @@ public final class MainActivity extends ComponentActivity {
         card.setBackground(ui.surface(CARD, 26, 0));
 
         LinearLayout top = ui.row();
-        TextView kind = ui.text(result.language().equals("zh") ? "汉字" : "英文单词",
-                14, GREEN, true);
+        TextView kind = ui.text(english ? "英文单词" : "认字卡", 14, GREEN, true);
         top.addView(kind, new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(ui.iconButton(CLOSE, "关闭释义", dialog::dismiss),
                 new LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)));
         add(card, top, 0);
 
-        int cap = Math.max(ui.dp(165), Math.round(root.getHeight() * 0.66f) - ui.dp(56));
+        float heightFraction = english ? 0.66f : 0.82f;
+        int cap = Math.max(ui.dp(165), Math.round(root.getHeight() * heightFraction) - ui.dp(56));
         ScrollView scroll = new ScrollView(this) {
             @Override
             protected void onMeasure(int widthSpec, int heightSpec) {
@@ -597,20 +605,22 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout contents = ui.column();
         scroll.addView(contents);
         String word = details.word();
-        TextView title = ui.text(word, 34, INK, true);
-        if (result.language().equals("en")) title.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        add(contents, title, 3);
-        Dictionaries.Meaning meaning = result.meaning();
-        boolean english = result.language().equals("en");
-        if (!details.reading().isEmpty()) {
-            String reading = details.reading();
-            if (english) reading = "/" + reading + "/";
-            add(contents, ui.text(reading, 18, GREEN, false), 4);
+        if (study != null) {
+            add(contents, new CharacterCardView(this, ui, word, details.reading(), study,
+                    spoken -> playSpeech(spoken, "zh")), 3);
+        } else {
+            TextView title = ui.text(word, 34, INK, true);
+            title.setTypeface(Typeface.create("serif", Typeface.BOLD));
+            add(contents, title, 3);
+            if (!details.reading().isEmpty()) {
+                add(contents, ui.text("/" + details.reading() + "/", 18, GREEN, false), 4);
+            }
+            add(contents, ui.action("听英文", SPEAKER, true,
+                    () -> playSpeech(word, result.language())), 14);
         }
-        add(contents, ui.action(english ? "听英文" : "听读音", SPEAKER, true,
-                () -> playSpeech(word, result.language())), 14);
         if (speech == null) speech = OfflineSpeech.systemReader(this, mandarinEngine);
 
+        Dictionaries.Meaning meaning = result.meaning();
         add(contents, ui.text("释义", 14, GREEN, true), 20);
         if (meaning == null) {
             String message = result.enabled() ? "本地词库没有收录这一项。"
@@ -653,9 +663,11 @@ public final class MainActivity extends ComponentActivity {
             if (meaningDialog == dialog) {
                 stopSpeech();
                 meaningDialog = null;
+                footer.setAlpha(1f);
             }
         });
         dialog.show();
+        if (!english) footer.setAlpha(0f);
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(0x00000000));
@@ -767,7 +779,10 @@ public final class MainActivity extends ComponentActivity {
         if (speech != null) speech.close();
         if (mandarinSpeech != null) mandarinSpeech.close();
         recognizer.close();
-        worker.execute(dictionaries::close);
+        worker.execute(() -> {
+            dictionaries.close();
+            characterStudy.close();
+        });
         worker.shutdown();
         super.onDestroy();
     }

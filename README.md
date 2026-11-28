@@ -10,7 +10,7 @@
 
 1. **先拍一页。** 在首页点「拍照」，拍下绘本或课本上的文字。也可以点「选照片」，或点「试用样例照片」直接体验。
 2. **点一个不认识的字。** 轻点或用手指滑过照片，就能看到当前汉字的拼音。选中英文单词时，会显示一条中文意思和它的拼音。提示栏会避开手指，字太小可以用双指放大照片。
-3. **双击打开释义。** 在照片上双击同一个字或单词。点「听读音」听汉字，点「听英文」听英文单词。按住一条释义可以看逐字拼音，松手收起。
+3. **双击打开释义。** 双击汉字打开认字卡，可以看大字、听读音，也可以点「看拼音」。收录的常用字会显示一个熟悉的词。字上的不同颜色对应不同部件，点带箭头的偏旁可展开意思相关的同偏旁字。双击英文单词后，点「听英文」可听单词和中文意思。按住释义可以看逐字拼音，松手收起。
 
 字芽识别一张照片里的中英文，中文释义以简体显示。识别和查词都在手机上离线完成。播放读音使用手机已安装的离线语音。
 
@@ -54,6 +54,7 @@ APK 路径为 `app/build/outputs/apk/debug/app-debug.apk`。运行时发音依�
 - 英文词库来自 ECDICT，采用 MIT 授权。 [ECDICT 快照](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a)
 - 简繁字形映射来自 OpenCC，采用 Apache 2.0 授权。 [OpenCC](https://github.com/BYVoid/OpenCC)
 - 拼音表来自 pypinyin 0.55.0 的字和词组数据，采用 MIT 授权。 [pypinyin](https://github.com/mozillazg/python-pinyin/tree/v0.55.0)
+- 认字卡的部件数据和笔画字形来自 Make Me a Hanzi。部件数据按 LGPL 3.0 或更新版本授权，笔画字形按 Arphic Public License 授权。熟悉的词语和同偏旁例字由本项目选编。 [Make Me a Hanzi 数据快照](https://github.com/skishore/makemeahanzi/tree/bddc96d41bef78427ed0e034e9f7e31d71fd1b92) · [授权文件](app/src/main/assets/licenses)
 
 更新词库时，安装 Python 的 `opencc-python-reimplemented==0.1.7`，用上游的 `ecdict.csv` 和 Kaikki「汉语」JSONL 重新生成内置数据库：
 
@@ -62,3 +63,9 @@ python tools/build_dictionary.py ecdict.csv kaikki-zh.jsonl app/src/main/assets/
 ```
 
 更新拼音表时，安装 Python 的 `pypinyin==0.55.0`，然后执行 `python tools/build_pinyin.py app/src/main/assets/pinyin.tsv`。
+
+更新认字卡字形时，将 Make Me a Hanzi 的 `dictionary.txt` 和 `graphics.txt` 保存到同一个目录。将下列命令中的 `hanzi-source` 换成该目录。
+
+```powershell
+python tools/build_hanzi.py hanzi-source app/src/main/assets
+```
