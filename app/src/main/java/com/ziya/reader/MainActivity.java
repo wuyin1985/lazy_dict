@@ -502,6 +502,10 @@ public final class MainActivity extends ComponentActivity {
                 footer.followFinger(y);
             }
 
+            @Override public void fingerReleased() {
+                footer.resetPosition();
+            }
+
             @Override public void preview(String text) {
                 highlighted = text;
                 if (pending != null) pending.cancel(false);
@@ -537,7 +541,7 @@ public final class MainActivity extends ComponentActivity {
             }
         });
         viewport.addView(image, new FrameLayout.LayoutParams(-1, -1));
-        FrameLayout.LayoutParams overlay = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        FrameLayout.LayoutParams overlay = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         overlay.setMargins(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9));
         viewport.addView(footer, overlay);
         image.show(photo);

@@ -14,6 +14,7 @@ import java.util.List;
 final class ReadingView extends View {
     interface Listener {
         void fingerMoved(float y);
+        void fingerReleased();
         void preview(String text);
         void selected(String text);
     }
@@ -188,8 +189,12 @@ final class ReadingView extends View {
                         listener.selected(current.text());
                     }
                 }
+                listener.fingerReleased();
             }
-            case MotionEvent.ACTION_CANCEL -> clearSelection();
+            case MotionEvent.ACTION_CANCEL -> {
+                clearSelection();
+                listener.fingerReleased();
+            }
             default -> { }
         }
         return true;

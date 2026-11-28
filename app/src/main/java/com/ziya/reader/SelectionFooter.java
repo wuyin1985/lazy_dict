@@ -14,7 +14,7 @@ final class SelectionFooter extends LinearLayout {
     private final TextView note;
     private final int fingerClearance;
     private final int returnClearance;
-    private float fingerY;
+    private float fingerY = Float.NaN;
 
     SelectionFooter(Context context, Ui ui) {
         super(context);
@@ -37,6 +37,11 @@ final class SelectionFooter extends LinearLayout {
         placeAwayFromFinger();
     }
 
+    void resetPosition() {
+        fingerY = Float.NaN;
+        placeAwayFromFinger();
+    }
+
     void show(String selectedWord, String pronunciation, String annotation) {
         word.setText(selectedWord);
         reading.setText(pronunciation);
@@ -50,11 +55,11 @@ final class SelectionFooter extends LinearLayout {
     private void placeAwayFromFinger() {
         if (!(getParent() instanceof FrameLayout viewport) || viewport.getHeight() == 0) return;
         FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) getLayoutParams();
-        boolean atTop = layout.gravity == Gravity.TOP;
-        int clearance = fingerClearance + (atTop ? returnClearance : 0);
-        float bottomThreshold = Math.max(viewport.getHeight() / 2f,
-                viewport.getHeight() - layout.bottomMargin - getHeight() - clearance);
-        int gravity = fingerY >= bottomThreshold ? Gravity.TOP : Gravity.BOTTOM;
+        boolean atBottom = layout.gravity == Gravity.BOTTOM;
+        int clearance = fingerClearance + (atBottom ? returnClearance : 0);
+        float topThreshold = Math.min(viewport.getHeight() / 2f,
+                layout.topMargin + getHeight() + clearance);
+        int gravity = fingerY <= topThreshold ? Gravity.BOTTOM : Gravity.TOP;
         if (layout.gravity != gravity) {
             layout.gravity = gravity;
             setLayoutParams(layout);
