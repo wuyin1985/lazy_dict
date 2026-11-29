@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 from resvg_py import svg_to_bytes
 from hanzi_scene_props import DRAWINGS
 from hanzi_scene_props_batch2 import DRAWINGS as BATCH2_DRAWINGS
+from hanzi_scene_props_batch34 import DRAWINGS as BATCH34_DRAWINGS
 
 
 SIZE = 160
@@ -26,7 +27,7 @@ COLORS = {
     "#92d3f5": "#bfe7f4", "#3f8fce": "#4998bd", "#9266cc": "#b6a6df",
     "#d0cfce": "#dce3e6", "#9b9b9a": "#abb4bb",
 }
-ORIGINAL_DRAWINGS = DRAWINGS | BATCH2_DRAWINGS
+ORIGINAL_DRAWINGS = DRAWINGS | BATCH2_DRAWINGS | BATCH34_DRAWINGS
 
 
 def read_batches(directory, existing):
