@@ -36,7 +36,14 @@ final class Ui {
     }
 
     TextView text(String label, float size, int color, boolean bold) {
-        TextView view = new TextView(context);
+        return text(new TextView(context), label, size, color, bold);
+    }
+
+    TextView word(String label, float size, int color, boolean bold) {
+        return text(new WordTextView(context, size), label, size, color, bold);
+    }
+
+    private TextView text(TextView view, String label, float size, int color, boolean bold) {
         view.setText(label);
         view.setTextSize(size);
         view.setTextColor(color);

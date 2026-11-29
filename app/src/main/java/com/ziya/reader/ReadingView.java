@@ -25,7 +25,8 @@ final class ReadingView extends View {
     private record Tap(PhotoText.Token token, float x, float y, long time) {}
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final RectF image = new RectF();
+    private final RectF bitmapBounds = new RectF();
+    private final RectF rotatedBounds = new RectF();
     private final RectF selection = new RectF();
     private final Path clip = new Path();
     private final Matrix inverse = new Matrix();
@@ -37,6 +38,8 @@ final class ReadingView extends View {
     private final int doubleTapSlop;
     private PhotoText photo;
     private float zoom = 1;
+    private float rotation;
+    private float imageScale;
     private float panX;
     private float panY;
     private PhotoText.Token current;
@@ -46,6 +49,7 @@ final class ReadingView extends View {
     private float dragX;
     private float dragY;
     private float previousDistance;
+    private double previousAngle;
     private float previousCenterX;
     private float previousCenterY;
 
@@ -62,7 +66,9 @@ final class ReadingView extends View {
 
     void show(PhotoText photo) {
         this.photo = photo;
+        bitmapBounds.set(0, 0, photo.bitmap().getWidth(), photo.bitmap().getHeight());
         zoom = 1;
+        rotation = 0;
         panX = 0;
         panY = 0;
         cancelTaps();
@@ -84,24 +90,40 @@ final class ReadingView extends View {
 
     private void layoutImage() {
         if (photo == null || getWidth() == 0 || getHeight() == 0) return;
-        float availableWidth = Math.max(1, getWidth() - 24 * density);
-        float availableHeight = Math.max(1, getHeight() - 24 * density);
-        float scale = Math.min(availableWidth / photo.bitmap().getWidth(),
-                availableHeight / photo.bitmap().getHeight()) * zoom;
-        float width = photo.bitmap().getWidth() * scale;
-        float height = photo.bitmap().getHeight() * scale;
+        imageScale = fitScale(bitmapBounds.width(), bitmapBounds.height()) * zoom;
+        imageMatrix.setTranslate(-bitmapBounds.centerX(), -bitmapBounds.centerY());
+        imageMatrix.postScale(imageScale, imageScale);
+        imageMatrix.postRotate(rotation);
+        imageMatrix.mapRect(rotatedBounds, bitmapBounds);
         // A smaller photo can move within the inset. A larger photo can scroll to its edges.
-        float maxPanX = Math.abs(width - availableWidth) / 2;
-        float maxPanY = Math.abs(height - availableHeight) / 2;
+        float maxPanX = Math.abs(rotatedBounds.width() - availableWidth()) / 2;
+        float maxPanY = Math.abs(rotatedBounds.height() - availableHeight()) / 2;
         panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
         panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
-        float left = (getWidth() - width) / 2 + panX;
-        float top = (getHeight() - height) / 2 + panY;
-        image.set(left, top, left + width, top + height);
-        imageMatrix.setScale(scale, scale);
-        imageMatrix.postTranslate(left, top);
+        imageMatrix.postTranslate(getWidth() / 2f + panX, getHeight() / 2f + panY);
         imageMatrix.invert(inverse);
         invalidate();
+    }
+
+    private float availableWidth() {
+        return Math.max(1, getWidth() - 24 * density);
+    }
+
+    private float availableHeight() {
+        return Math.max(1, getHeight() - 24 * density);
+    }
+
+    private float fitScale(float width, float height) {
+        return Math.min(availableWidth() / width, availableHeight() / height);
+    }
+
+    private float minimumZoom(float angle) {
+        double radians = Math.toRadians(angle);
+        float cosine = (float) Math.abs(Math.cos(radians));
+        float sine = (float) Math.abs(Math.sin(radians));
+        float width = bitmapBounds.width() * cosine + bitmapBounds.height() * sine;
+        float height = bitmapBounds.width() * sine + bitmapBounds.height() * cosine;
+        return Math.min(1, fitScale(width, height) / fitScale(bitmapBounds.width(), bitmapBounds.height()));
     }
 
     @Override
@@ -111,19 +133,20 @@ final class ReadingView extends View {
         canvas.clipPath(clip);
         canvas.drawColor(0xffebece3);
         if (photo != null) {
+            canvas.concat(imageMatrix);
             paint.setStyle(Paint.Style.FILL);
-            canvas.drawBitmap(photo.bitmap(), null, image, paint);
+            canvas.drawBitmap(photo.bitmap(), null, bitmapBounds, paint);
             if (current != null) {
+                float densityInPhoto = density / imageScale;
                 selection.set(current.bounds());
-                imageMatrix.mapRect(selection);
                 float horizontal = PhotoText.isHan(current.text().codePointAt(0)) ? 0.6f : 3f;
-                selection.inset(-horizontal * density, -3 * density);
+                selection.inset(-horizontal * densityInPhoto, -3 * densityInPhoto);
                 paint.setColor(0x60ffd468);
-                canvas.drawRoundRect(selection, 5 * density, 5 * density, paint);
+                canvas.drawRoundRect(selection, 5 * densityInPhoto, 5 * densityInPhoto, paint);
                 paint.setColor(0xffa7690a);
-                paint.setStrokeWidth(2.3f * density);
+                paint.setStrokeWidth(2.3f * densityInPhoto);
                 paint.setStyle(Paint.Style.STROKE);
-                canvas.drawRoundRect(selection, 5 * density, 5 * density, paint);
+                canvas.drawRoundRect(selection, 5 * densityInPhoto, 5 * densityInPhoto, paint);
             }
         }
         canvas.restore();
@@ -131,12 +154,12 @@ final class ReadingView extends View {
 
     private void trackFinger(float x, float y) {
         listener.fingerMoved(y);
-        if (!image.contains(x, y)) {
+        mapPoint(x, y);
+        if (!bitmapBounds.contains(point[0], point[1])) {
             clearSelection();
             return;
         }
-        mapPoint(x, y);
-        float tolerance = 15 * density * inverseScale();
+        float tolerance = 15 * density / imageScale;
         float closest = tolerance * tolerance;
         PhotoText.Token nearest = null;
         for (List<PhotoText.Token> line : photo.lines()) {
@@ -153,10 +176,6 @@ final class ReadingView extends View {
             }
         }
         select(nearest);
-    }
-
-    private float inverseScale() {
-        return photo.bitmap().getWidth() / image.width();
     }
 
     private void mapPoint(float x, float y) {
@@ -188,9 +207,9 @@ final class ReadingView extends View {
                 if (pressedTap == null) previousTap = null;
             }
             case MotionEvent.ACTION_POINTER_DOWN -> {
+                previousDistance = 0;
                 if (event.getPointerCount() == 2) {
                     gesture = Gesture.TRANSFORM;
-                    previousDistance = 0;
                     cancelTaps();
                     clearSelection();
                     transform(event);
@@ -273,19 +292,34 @@ final class ReadingView extends View {
     private void transform(MotionEvent event) {
         float x = (event.getX(0) + event.getX(1)) / 2;
         float y = (event.getY(0) + event.getY(1)) / 2;
-        float distance = (float) Math.hypot(event.getX(0) - event.getX(1),
-                event.getY(0) - event.getY(1));
+        float dx = event.getX(1) - event.getX(0);
+        float dy = event.getY(1) - event.getY(0);
+        float distance = (float) Math.hypot(dx, dy);
+        double angle = Math.atan2(dy, dx);
         if (previousDistance > 0 && distance > 0) {
-            float newZoom = Math.max(1, Math.min(5, zoom * distance / previousDistance));
+            double turn = angle - previousAngle;
+            float newRotation = (rotation + (float) Math.toDegrees(turn)) % 360;
+            float newZoom = Math.min(5, zoom * distance / previousDistance);
+            if (newZoom < 1 && newZoom < zoom) {
+                // Let a tilted photo fit without forcing a zoom-in as it turns back.
+                newZoom = Math.min(zoom, Math.max(newZoom, minimumZoom(newRotation)));
+            }
             float ratio = newZoom / zoom;
+            float cosine = (float) Math.cos(turn);
+            float sine = (float) Math.sin(turn);
             float centerX = getWidth() / 2f;
             float centerY = getHeight() / 2f;
-            panX = x - centerX + (centerX + panX - previousCenterX) * ratio;
-            panY = y - centerY + (centerY + panY - previousCenterY) * ratio;
+            // Rotate and scale the image center around the midpoint of the fingers.
+            float offsetX = centerX + panX - previousCenterX;
+            float offsetY = centerY + panY - previousCenterY;
+            panX = x - centerX + (offsetX * cosine - offsetY * sine) * ratio;
+            panY = y - centerY + (offsetX * sine + offsetY * cosine) * ratio;
             zoom = newZoom;
+            rotation = newRotation;
             layoutImage();
         }
         previousDistance = distance;
+        previousAngle = angle;
         previousCenterX = x;
         previousCenterY = y;
     }

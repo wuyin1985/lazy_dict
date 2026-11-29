@@ -1,6 +1,7 @@
 package com.ziya.reader;
 
 import android.content.Context;
+import android.graphics.Paint;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -31,7 +32,9 @@ final class SelectionFooter extends LinearLayout {
         fingerClearance = ui.dp(42);
         returnClearance = ui.dp(16);
         wordRow = new FrameLayout(context);
-        word = line(ui, 48, Ui.INK, true, 2);
+        word = ui.word("", 48, Ui.INK, true);
+        word.setGravity(Gravity.CENTER_HORIZONTAL);
+        word.setEllipsize(TextUtils.TruncateAt.END);
         word.setPadding(ui.dp(56), 0, ui.dp(56), 0);
         wordRow.addView(word, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         illustration = new ImageView(context);
@@ -64,14 +67,10 @@ final class SelectionFooter extends LinearLayout {
         placeAwayFromFinger();
     }
 
-    void show(String selectedWord, String pronunciation, String annotation, CharacterStudy.Card study,
+    void show(String selectedWord, EntryText.Preview preview, CharacterStudy.Card study,
               CharacterIllustrations.Picture picture) {
         boolean chinese = PhotoText.isHan(selectedWord.codePointAt(0));
-        int readingIndex = chinese ? 0 : 1;
-        if (indexOfChild(reading) != readingIndex) {
-            removeView(reading);
-            addView(reading, readingIndex, new LayoutParams(-1, -2));
-        }
+        word.setMaxLines(chinese ? 2 : 1);
         word.setText(selectedWord);
         boolean hasStrokes = study != null && study.glyph() != null;
         if (glyph != null) {
@@ -93,12 +92,31 @@ final class SelectionFooter extends LinearLayout {
                 ? StrokeOrderView.partColor(0) : Ui.INK);
         word.setVisibility(hasStrokes ? GONE : VISIBLE);
         CharacterIllustrations.bind(illustration, picture);
-        reading.setText(pronunciation);
-        reading.setVisibility(pronunciation.isEmpty() ? GONE : VISIBLE);
-        note.setText(annotation);
-        note.setVisibility(annotation.isEmpty() ? GONE : VISIBLE);
+        reading.setText(preview.reading());
+        reading.setVisibility(preview.reading().isEmpty() ? GONE : VISIBLE);
+        note.setText(annotatedNote(preview));
+        note.setVisibility(preview.note().isEmpty() ? GONE : VISIBLE);
         setVisibility(VISIBLE);
         placeAwayFromFinger();
+    }
+
+    private CharSequence annotatedNote(EntryText.Preview preview) {
+        String text = preview.note();
+        if (preview.notePinyin().isEmpty()) return text;
+
+        Paint hanziPaint = note.getPaint();
+        Paint pinyinPaint = new Paint(hanziPaint);
+        pinyinPaint.setColor(Ui.GREEN);
+        pinyinPaint.setLinearText(true);
+        pinyinPaint.setTextSize(hanziPaint.getTextSize() * 0.65f);
+        float scale = 1;
+        for (OfflinePinyin.Annotation annotation : preview.notePinyin()) {
+            float hanziWidth = hanziPaint.measureText(text, annotation.start(), annotation.end());
+            float pinyinWidth = pinyinPaint.measureText(annotation.reading());
+            if (pinyinWidth > hanziWidth) scale = Math.min(scale, hanziWidth / pinyinWidth);
+        }
+        pinyinPaint.setTextSize(pinyinPaint.getTextSize() * scale);
+        return PinyinSpan.annotate(text, preview.notePinyin(), pinyinPaint, ui.dp(2), 0);
     }
 
     private void placeAwayFromFinger() {

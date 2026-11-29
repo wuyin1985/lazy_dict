@@ -18,7 +18,9 @@ final class EntryText {
     private static final Pattern NOTE_SEPARATORS = Pattern.compile("[，,、。！？]");
     private static final int MAX_NOTE_LENGTH = 12;
 
-    record Preview(String reading, String note) {}
+    record Preview(String reading, String note, List<OfflinePinyin.Annotation> notePinyin) {
+        static final Preview EMPTY = new Preview("", "", List.of());
+    }
     record Sense(String text, List<OfflinePinyin.Annotation> annotations) {}
     record Details(String word, String reading, Dictionaries.Result result, List<Sense> senses) {}
 
@@ -47,7 +49,7 @@ final class EntryText {
     Preview preview(String selected) throws IOException {
         Dictionaries.Result result = dictionaries.lookup(selected);
         if (result.language().equals("zh")) {
-            return new Preview(reading(simplified.display(selected), result), "");
+            return new Preview(reading(simplified.display(selected), result), "", List.of());
         }
         if (result.meaning() != null) {
             String content = simplified.display(result.meaning().definition());
@@ -58,11 +60,11 @@ final class EntryText {
                     if (note.codePointCount(0, note.length()) > MAX_NOTE_LENGTH) {
                         note = note.substring(0, note.offsetByCodePoints(0, MAX_NOTE_LENGTH)) + "…";
                     }
-                    return new Preview(toPinyin(note), note);
+                    return new Preview("", note, pinyin == null ? List.of() : pinyin.annotations(note, 0));
                 }
             }
         }
-        return new Preview("", result.enabled() ? "本地词库没有中文简注" : "英汉词典已关闭");
+        return new Preview("", result.enabled() ? "本地词库没有中文简注" : "英汉词典已关闭", List.of());
     }
 
     Details details(String selected) throws IOException {

@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.media.AudioManager;
@@ -498,7 +499,7 @@ public final class MainActivity extends ComponentActivity {
     private void showText(FrameLayout viewport, TextView status, PhotoText photo) {
         viewport.removeAllViews();
         String hint = photo.lines().isEmpty()
-                ? "没找到文字。可以重拍一张更清晰的照片。" : "从空白处拖动照片，也可以用双指缩放";
+                ? "没找到文字。可以重拍一张更清晰的照片。" : "双指缩放或旋转，空白处拖动";
         status.setText(hint);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
         SelectionFooter footer = new SelectionFooter(this, ui);
@@ -532,7 +533,7 @@ public final class MainActivity extends ComponentActivity {
                     showPreview(display, preview, picture);
                     if (picture != null || !illustrations.contains(display)) return;
                 } else {
-                    footer.show(display, "", "", null, null);
+                    footer.show(display, EntryText.Preview.EMPTY, null, null);
                 }
                 pending = worker.submit(() -> {
                     try {
@@ -558,7 +559,7 @@ public final class MainActivity extends ComponentActivity {
 
             private void showPreview(String display, SelectionPreview preview,
                                      CharacterIllustrations.Picture picture) {
-                footer.show(display, preview.text().reading(), preview.text().note(), preview.study(), picture);
+                footer.show(display, preview.text(), preview.study(), picture);
             }
 
             @Override public void selected(String text) {
@@ -632,7 +633,8 @@ public final class MainActivity extends ComponentActivity {
             add(contents, new CharacterCardView(this, ui, word, details.reading(), study, picture,
                     spoken -> playSpeech(spoken, "zh")), 3);
         } else {
-            TextView title = ui.text(word, 34, INK, true);
+            TextView title = english ? ui.word(word, 34, INK, true) : ui.text(word, 34, INK, true);
+            if (english) title.setMaxLines(1);
             title.setTypeface(Typeface.create("serif", Typeface.BOLD));
             add(contents, title, 3);
             if (!details.reading().isEmpty()) {
@@ -648,15 +650,10 @@ public final class MainActivity extends ComponentActivity {
         if (meaning == null) {
             String message = result.enabled() ? "本地词库没有收录这一项。"
                     : "这个语言的词库已关闭。可以在首页的「词典插件」中开启。";
-            add(contents, definitionText(message), 6);
+            add(contents, definitionText(message, List.of()), 6);
         } else {
-            if (details.senses().stream().anyMatch(sense -> !sense.annotations().isEmpty())) {
-                add(contents, ui.text("按住释义看拼音", 13, MUTED, false), 4);
-            }
             for (EntryText.Sense sense : details.senses()) {
-                TextView definition = sense.annotations().isEmpty() ? definitionText(sense.text())
-                        : new PinyinDefinitionView(this, ui, sense.text(), sense.annotations());
-                add(contents, definition, 10);
+                add(contents, definitionText(sense.text(), sense.annotations()), 10);
             }
         }
         if (meaning != null && !meaning.example().isEmpty()) {
@@ -700,9 +697,16 @@ public final class MainActivity extends ComponentActivity {
         }
     }
 
-    private TextView definitionText(String text) {
+    private TextView definitionText(String text, List<OfflinePinyin.Annotation> annotations) {
         TextView definition = ui.text(text, 18, INK, false);
         definition.setLineSpacing(ui.dp(4), 1);
+        if (!annotations.isEmpty()) {
+            Paint readingPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+            readingPaint.setTextSize(definition.getTextSize() * 0.61f);
+            readingPaint.setColor(GREEN);
+            int gap = ui.dp(2);
+            definition.setText(PinyinSpan.annotate(text, annotations, readingPaint, gap, gap));
+        }
         return definition;
     }
 
