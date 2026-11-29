@@ -8,6 +8,7 @@ from zipfile import ZipFile
 from PIL import Image, ImageDraw, ImageFont
 from resvg_py import svg_to_bytes
 from hanzi_scene_props import DRAWINGS
+from hanzi_scene_props_batch2 import DRAWINGS as BATCH2_DRAWINGS
 
 
 SIZE = 160
@@ -25,6 +26,7 @@ COLORS = {
     "#92d3f5": "#bfe7f4", "#3f8fce": "#4998bd", "#9266cc": "#b6a6df",
     "#d0cfce": "#dce3e6", "#9b9b9a": "#abb4bb",
 }
+ORIGINAL_DRAWINGS = DRAWINGS | BATCH2_DRAWINGS
 
 
 def read_batches(directory, existing):
@@ -82,9 +84,9 @@ class SceneRenderer:
     def load_sprite(self, prop):
         if prop in self.original_characters:
             icon = self.original(prop)
-        elif prop.startswith("@") and prop[1:] in DRAWINGS:
+        elif prop.startswith("@") and prop[1:] in ORIGINAL_DRAWINGS:
             drawing = self.drawing_class()
-            DRAWINGS[prop[1:]](drawing)
+            ORIGINAL_DRAWINGS[prop[1:]](drawing)
             icon = drawing.image
         elif prop.startswith("@"):
             icon = self.symbol(prop[1:])
